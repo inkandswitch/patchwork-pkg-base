@@ -5,12 +5,13 @@
 // screen (where there's one to share) and hanging up, and picture in picture
 // (where there's that: ui/pip.js). its menu says where
 // faces go (floating, or in the sidebar where a frame can show them there),
-// which mic and camera, what's done about noise, and how much video's sent
-// and wanted (less, on a bad network or a low battery). with nothing to show,
-// it takes no room (data-sidebar-size: none). the menu's a list of each
-// setting as it is, and each opens to its choices (any number of mics and
-// cameras), with a way back
-import { createEffect, createSignal, For, Show } from "solid-js";
+// which mic and camera, the video effect on your camera (where the browser
+// can, and a package has given one), what's done about noise, and how much
+// video's sent and wanted (less, on a bad network or a low battery). with
+// nothing to show, it takes no room (data-sidebar-size: none). the menu's a
+// list of each setting as it is, and each opens to its choices (any number of
+// mics and cameras), with a way back
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { render } from "solid-js/web";
 import html from "solid-js/html";
 import { openDocument } from "@inkandswitch/patchwork-elements";
@@ -24,6 +25,7 @@ import {
   join,
   setCamera,
   setDevice,
+  setEffect,
   setFaces,
   setMic,
   setNoise,
@@ -34,6 +36,8 @@ import {
 } from "./engine/call.js";
 import { download, DOWNLOAD_BYTES, NOISE } from "./engine/noise.js";
 import { PREFER, QUALITY } from "./engine/sizes.js";
+import * as effects from "./engine/effects.js";
+import { download as faceModel } from "./engine/landmarks.js";
 import { DragOut, Face, StageButton, names } from "./ui/ui.js";
 import { scrollsAlong } from "./ui/along.js";
 import { arrivals } from "./ui/arriving.js";
@@ -69,6 +73,10 @@ function Panel(props) {
     setPage(id);
   };
   const go = (url) => openDocument(props.element, url);
+  // the video effects there are (any package's: effects.js), and none where
+  // this browser can't draw them
+  const [offered, setOffered] = createSignal([]);
+  if (effects.supported()) onCleanup(effects.watch(setOffered));
 
   async function openMenu(event) {
     if (menu.matches(":popover-open")) return menu.hidePopover();
@@ -177,6 +185,21 @@ function Panel(props) {
       body: () => html`<${Devices} kind="video" />`,
     },
     {
+      id: "effects",
+      title: "effects",
+      now: () => offered().find((effect) => effect.id === call.settings.effect)?.name ?? "off",
+      shown: () => offered().length > 0,
+      body: () => html`<${Choice} label="off" checked=${() => call.settings.effect === "off"} choose=${(event) => setEffect("off")} />
+        <${For} each=${offered}>
+          ${(effect) =>
+            html`<${Choice}
+              label=${() => `${effect.name} ${effectNote(effect)}`.trim()}
+              checked=${() => call.settings.effect === effect.id}
+              choose=${(event) => setEffect(effect.id)}
+            />`}
+        <//>`,
+    },
+    {
       id: "noise",
       title: "noise",
       now: () => label(NOISE, call.settings.noise),
@@ -280,7 +303,7 @@ function Panel(props) {
       <//>
       <button
         class="patchwork-call-panel-button"
-        title="settings: faces, mic, camera, noise and video quality"
+        title="settings: faces, mic, camera, effects, noise and video quality"
         aria-label="call settings"
         aria-haspopup="menu"
         onPointerDown=${(event) => {
@@ -356,6 +379,16 @@ function Panel(props) {
     <${Menu} />
   </div>`;
   };
+
+  // an effect's line of the menu says how its face model's coming, while
+  // that's what it's waiting for
+  function effectNote(effect) {
+    if (!effect.needs.includes("landmarks") || call.settings.effect !== effect.id) return "";
+    const { state, got, total } = faceModel();
+    if (state === "loading") return `· downloading ${Math.floor((got / total) * 100)}%`;
+    if (state === "failed") return "· couldn't download it";
+    return "";
+  }
 
   // DeepFilterNet's download, in its line of the menu and under the call
   // while it's going: what it is till it's here, how far it's got, or why not

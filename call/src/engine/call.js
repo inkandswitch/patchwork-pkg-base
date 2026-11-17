@@ -39,6 +39,7 @@ import {
 } from "./sizes.js";
 import { measureFaces, worthSaying } from "./seen.js";
 import { onPipChange, pipWindow } from "./pip.js";
+import * as effects from "./effects.js";
 
 // (lattice's name for it: its calls and these hear each other)
 export const KEY = "lattice-wm:call";
@@ -148,6 +149,9 @@ const {
       // what's done about the noise round your voice (noise.js): DeepFilterNet,
       // with the browser's while it's downloading or if it can't be had
       noise: isNoise(saved.noise) ? saved.noise : "deepfilternet",
+      // which video effect (effects.js) is drawn on your camera: a plugin's
+      // id, or "off"
+      effect: string(saved.effect) || "off",
       floating: isObject(saved.floating) ? saved.floating : {},
       // how much video you send, and want from everyone else (sizes.js)
       send: isQuality(saved.send) ? saved.send : "full",
@@ -202,6 +206,7 @@ function saveSettings() {
     camera: settings.camera,
     mic: settings.mic,
     noise: settings.noise,
+    effect: settings.effect,
     floating: settings.floating,
     send: settings.send,
     receive: settings.receive,
@@ -525,6 +530,32 @@ async function getTrack(kind, { noiseSuppression = true } = {}) {
   }
 }
 
+// your camera, with the video effect that's on drawn on it (effects.js). with
+// none on, or none that can be (this browser can't, the plugin's gone, it won't
+// start), it's the camera as it is
+async function getVideo() {
+  const raw = await getTrack("video");
+  const wanted = settings.effect;
+  if (!raw || wanted === "off" || !effects.supported()) return raw;
+  try {
+    const effect = await effects.find(wanted);
+    if (!effect) return raw;
+    return effects.processed(raw, effect, { onProblem: effectProblem });
+  } catch (error) {
+    console.warn("[call] couldn't start the video effect", error);
+    if (live.session) setState("call", "problem", "couldn't start the video effect");
+    return raw;
+  }
+}
+
+// the effect said something's wrong: said to you, and if it can't go on,
+// it's off, and your camera's as it is
+function effectProblem(text, { drop }) {
+  if (!live.session) return;
+  setState("call", "problem", text);
+  if (drop && settings.effect !== "off") setEffect("off");
+}
+
 // your mic, the noise round it dealt with as settings.noise says. with
 // DeepFilterNet not downloaded yet, it's the browser's suppression till it
 // is: it's downloaded meanwhile, and then the mic's taken again (refreshMic)
@@ -649,7 +680,8 @@ function useTrack(kind, track) {
     old.stop();
   }
   if (track) live.session.local.addTrack(track);
-  if (kind === "video") watchMine(track);
+  // the face is looked for in the camera itself, not what's drawn on it
+  if (kind === "video") watchMine(track?.source ?? track);
   if (kind === "audio") listenMine(track);
   // another camera can be another size, and wants the same hint
   if (kind === "video") {
@@ -737,7 +769,7 @@ export async function join(url, { video = false } = {}) {
   });
   const [audio, camera] = await Promise.all([
     getMic(),
-    video ? getTrack("video") : null,
+    video ? getVideo() : null,
     Promise.race([who, new Promise((resolve) => setTimeout(resolve, 800))]),
   ]);
   if (now.dead) {
@@ -747,7 +779,7 @@ export async function join(url, { video = false } = {}) {
   }
   if (audio) now.local.addTrack(audio);
   if (camera) now.local.addTrack(camera);
-  if (camera) watchMine(camera);
+  if (camera) watchMine(camera.source ?? camera);
   if (camera) hintCamera();
   if (audio) listenMine(audio);
   const problem = !audio ? (video && !camera ? "no mic or camera" : "no mic") : video && !camera ? "no camera" : null;
@@ -887,7 +919,7 @@ export async function setCamera(on) {
     return;
   }
   const now = live.session;
-  const track = await getTrack("video");
+  const track = await getVideo();
   if (live.session !== now) return track?.stop();
   if (!track) return setState("call", "problem", "no camera");
   useTrack("video", track);
@@ -903,10 +935,37 @@ export async function setDevice(kind, device) {
   if (!live.session) return;
   if (kind === "video" && !state.call?.camera) return;
   if (kind === "audio") return refreshMic();
+  return refreshCamera();
+}
+
+// your camera taken again (a different one, or with another effect on it),
+// in place of the one you had
+async function refreshCamera() {
   const now = live.session;
-  const track = await getTrack(kind);
+  if (!now || !state.call?.camera) return;
+  const track = await getVideo();
   if (live.session !== now || !track) return track?.stop();
-  useTrack(kind, track);
+  useTrack("video", track);
+}
+
+/**
+ * the video effect drawn on your camera, for everyone to see: the id of a
+ * "patchwork:call-effect" plugin (effects.js), or "off"
+ */
+export async function setEffect(id) {
+  id = string(id) || "off";
+  if (settings.effect === id) return;
+  setSettings("effect", id);
+  saveSettings();
+  const now = live.session;
+  if (!now || !state.call?.camera) return;
+  // one already going just draws another: the track's the same
+  const going = trackOf("video");
+  if (going?.setEffect && id !== "off") {
+    const effect = await effects.find(id);
+    if (live.session === now && settings.effect === id && effect) return going.setEffect(effect);
+  }
+  if (live.session === now && settings.effect === id) refreshCamera();
 }
 
 /** the mics and cameras there are: {audio: [{id, label}], video: [...]} */
