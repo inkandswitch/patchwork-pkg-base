@@ -10,8 +10,10 @@ import {
   call,
   hangUp,
   hearRoom,
+  holdFaces,
   holdVideoSpot,
   onMic,
+  placeFaces,
   setCamera,
   setDevice,
   setFaces,
@@ -29,11 +31,13 @@ import {
   CALL,
   CALL_CONTROLS,
   CALL_EVENT,
+  CALL_FACES,
   CALL_MEDIA,
   CALL_MIC,
   CALL_NOW,
   CALL_ROOM,
   CALL_VIDEO,
+  facesState,
   roomState,
 } from "./protocol.js";
 import { CallFloating, CallQuestion, CallStage } from "./ui/ui.js";
@@ -110,6 +114,8 @@ export function CallProvider(element) {
       case CALL_NOW:
         // (it holds nothing: the room your call's in is heard already)
         return answer(event, () => ({ room: call.get()?.room ?? null }), () => () => {});
+      case CALL_FACES:
+        return answer(event, () => facesState(selector.url), () => holdFaces(selector.url));
       case CALL_VIDEO:
         return answer(
           event,
@@ -158,7 +164,7 @@ export function CallProvider(element) {
   };
 
   function onCall(event) {
-    const { action, url, at, key, value, id, on } = event.detail ?? {};
+    const { action, url, at, key, value, id, on, spots } = event.detail ?? {};
     if (action === "ask") ask(url, { at: at ?? null });
     else if (action === "hang-up") hangUp();
     else if (action === "set") SETTERS[key]?.(value);
@@ -167,6 +173,7 @@ export function CallProvider(element) {
     else if (action === "mic") setMic(!!on);
     else if (action === "camera") setCamera(!!on);
     else if (action === "screen") (on ? startScreen : stopScreen)();
+    else if (action === "place-faces") placeFaces(url, spots);
   }
 
   // what floats: the question, faces, and whoever's on the stage, in a layer
