@@ -52,6 +52,7 @@ import { MainDocumentView } from "./MainDocumentView";
 export interface DocumentAreaInputs {
   selectedDocUrl: Accessor<AutomergeUrl | undefined>;
   selectedToolId: Accessor<string | undefined>;
+  selectedPackageUrl?: Accessor<string | undefined>;
   doctitleSlots: Accessor<ToolSlot[] | undefined>;
   /** Doctitle tool ids hidden from the top bar. */
   doctitleHidden: Accessor<string[] | undefined>;
@@ -178,6 +179,7 @@ export function DocumentAreaRoot(props: DocumentAreaRootProps) {
                   setMainDocElement={props.setMainDocElement}
                   selectedDocUrl={props.selectedDocUrl}
                   selectedToolId={props.selectedToolId}
+                  selectedPackageUrl={props.selectedPackageUrl}
                   doctitleSlots={props.doctitleSlots}
                   doctitleHidden={props.doctitleHidden}
                   contextLane={props.contextLane}
@@ -216,6 +218,7 @@ function DraftDocumentArea(props: {
   setMainDocElement?: (el: HTMLElement) => void;
   selectedDocUrl: Accessor<AutomergeUrl | undefined>;
   selectedToolId: Accessor<string | undefined>;
+  selectedPackageUrl?: Accessor<string | undefined>;
   doctitleSlots: Accessor<ToolSlot[] | undefined>;
   doctitleHidden: Accessor<string[] | undefined>;
   contextLane: Accessor<ContextLaneConfig | undefined>;
@@ -328,6 +331,7 @@ function DraftDocumentArea(props: {
                         viewKey={mainViewKey}
                         selectedDocUrl={props.selectedDocUrl}
                         toolId={props.selectedToolId}
+                        packageUrl={props.selectedPackageUrl}
                         // Always pass a function ref. Passing `ref={undefined}`
                         // (the hosted path, where no frame ref is threaded)
                         // makes Solid's component-ref codegen fall back to

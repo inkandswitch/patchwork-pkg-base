@@ -53,6 +53,7 @@ export function HostedDocumentArea(props: HostedDocumentAreaProps) {
     JSON.stringify({
       selectedDocUrl: props.selectedDocUrl(),
       selectedToolId: props.selectedToolId(),
+      selectedPackageUrl: props.selectedPackageUrl?.(),
       doctitleSlots: props.doctitleSlots(),
       doctitleHidden: props.doctitleHidden(),
       contextLane: props.contextLane(),
@@ -79,6 +80,7 @@ export function HostedDocumentArea(props: HostedDocumentAreaProps) {
 interface DocumentAreaProps {
   selectedDocUrl?: AutomergeUrl;
   selectedToolId?: string;
+  selectedPackageUrl?: string;
   doctitleSlots?: ToolSlot[];
   doctitleHidden?: string[];
   contextLane?: ContextLaneConfig;
@@ -134,6 +136,7 @@ export function mountDocumentArea(element: HTMLElement): () => void {
         <DocumentAreaRoot
           selectedDocUrl={() => p.selectedDocUrl}
           selectedToolId={() => p.selectedToolId}
+          selectedPackageUrl={() => p.selectedPackageUrl}
           doctitleSlots={() => p.doctitleSlots}
           doctitleHidden={() => p.doctitleHidden}
           contextLane={() => p.contextLane}

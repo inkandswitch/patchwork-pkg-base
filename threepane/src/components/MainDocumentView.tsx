@@ -6,6 +6,8 @@ interface MainDocumentViewProps {
   viewKey: Accessor<string | undefined>;
   selectedDocUrl: Accessor<AutomergeUrl | undefined>;
   toolId: Accessor<string | undefined>;
+  /** The package to take `toolId` from, when several bring that id. */
+  packageUrl?: Accessor<string | undefined>;
   // Stable container ref so callers can observe the view's bubbling
   // `patchwork:mounted` / `patchwork:no-tool` events (see useMainDocMounted).
   ref?: (el: HTMLDivElement) => void;
@@ -20,13 +22,18 @@ export function MainDocumentView({
   viewKey,
   selectedDocUrl,
   toolId,
+  packageUrl,
   ref,
 }: MainDocumentViewProps) {
   return (
     <div class="document-view" ref={ref}>
       <Show when={viewKey()} keyed>
         {(_key) => (
-          <patchwork-view doc-url={selectedDocUrl()!} tool-id={toolId()} />
+          <patchwork-view
+            doc-url={selectedDocUrl()!}
+            tool-id={toolId()}
+            package-url={packageUrl?.()}
+          />
         )}
       </Show>
       {!selectedDocUrl() && (

@@ -51,6 +51,7 @@ import { CALL_PROVIDER } from "./datatypes";
 type SelectedView = {
   url: AutomergeUrl;
   toolId: string | null;
+  packageUrl?: string | null;
 };
 
 const ACCOUNT_URL_STORAGE_KEY = "tinyPatchworkAccountUrl";
@@ -293,6 +294,7 @@ function PatchworkFrameInner(props: {
 
   const selectedDocUrl = () => selectedView()?.url;
   const selectedToolId = () => selectedView()?.toolId ?? undefined;
+  const selectedPackageUrl = () => selectedView()?.packageUrl ?? undefined;
 
   // Right-sidebar seeds, read from this realm's localStorage and handed to
   // whichever document area renders: the inline `DocumentAreaRoot`, or the
@@ -354,6 +356,7 @@ function PatchworkFrameInner(props: {
                 viewKey={selectedDocUrl}
                 selectedDocUrl={selectedDocUrl}
                 toolId={selectedToolId}
+                packageUrl={selectedPackageUrl}
                 ref={setMainDocElement}
               />
             </div>
@@ -374,6 +377,7 @@ function PatchworkFrameInner(props: {
                 setMainDocElement={setMainDocElement}
                 selectedDocUrl={selectedDocUrl}
                 selectedToolId={selectedToolId}
+                selectedPackageUrl={selectedPackageUrl}
                 doctitleSlots={doctitleSlots}
                 doctitleHidden={doctitleHidden}
                 contextLane={contextLane}
@@ -389,6 +393,7 @@ function PatchworkFrameInner(props: {
                 contactUrl={accountDoc()?.contactUrl}
                 selectedDocUrl={selectedDocUrl}
                 selectedToolId={selectedToolId}
+                selectedPackageUrl={selectedPackageUrl}
                 doctitleSlots={doctitleSlots}
                 doctitleHidden={doctitleHidden}
                 contextLane={contextLane}

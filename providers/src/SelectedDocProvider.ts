@@ -8,6 +8,8 @@ const SELECTED_VIEW_SELECTOR = "patchwork:selected-view";
 type SelectedView = {
   url: AutomergeUrl;
   toolId: string | null;
+  /** The package to take `toolId` from, when several bring that id. */
+  packageUrl: string | null;
 };
 
 /**
@@ -37,7 +39,8 @@ export const SelectedDocProvider = (element: HTMLElement) => {
   const updateSelectedView = (next: SelectedView | null) => {
     if (
       selectedView?.url === next?.url &&
-      selectedView?.toolId === next?.toolId
+      selectedView?.toolId === next?.toolId &&
+      selectedView?.packageUrl === next?.packageUrl
     ) {
       return;
     }
@@ -56,6 +59,9 @@ export const SelectedDocProvider = (element: HTMLElement) => {
     updateSelectedView({
       url,
       toolId: event.detail.toolId ?? null,
+      // Not in the published OpenDocumentEventDetail type yet.
+      packageUrl:
+        (event.detail as { packageUrl?: string }).packageUrl ?? null,
     });
   };
 
@@ -107,5 +113,6 @@ const selectedViewFromLocation = (): SelectedView | null => {
   return {
     url: url as AutomergeUrl,
     toolId: params.get("tool"),
+    packageUrl: params.get("package"),
   };
 };
