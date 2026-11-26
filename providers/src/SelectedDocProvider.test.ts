@@ -49,9 +49,30 @@ describe("SelectedDocProvider", () => {
       docs.push(urls)
     );
     await go(`doc=${APPLES}`);
-    expect(views.at(-1)).toEqual({ url: APPLES, toolId: null });
+    expect(views.at(-1)).toEqual({ url: APPLES, toolId: null, packageUrl: null });
     await go("");
     expect(views.at(-1)).toBe(null);
     expect(docs.at(-1)).toEqual([]);
+  });
+
+  it("selects the package a tool comes from, from an open or the hash", async () => {
+    const views: unknown[] = [];
+    subscribe(child, { type: "patchwork:selected-view" }, (view) =>
+      views.push(view)
+    );
+    const packageUrl = "automerge:4JF8Ppxzj5iTyLr6JHUfqAxw6aZY";
+    child.dispatchEvent(
+      new CustomEvent("patchwork:open-document", {
+        detail: { url: APPLES, toolId: "md", packageUrl },
+        bubbles: true,
+      })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(views.at(-1)).toEqual({ url: APPLES, toolId: "md", packageUrl });
+
+    await go(`doc=${APPLES}&tool=md`);
+    expect(views.at(-1)).toEqual({ url: APPLES, toolId: "md", packageUrl: null });
+    await go(`doc=${APPLES}&tool=md&package=${encodeURIComponent(packageUrl)}`);
+    expect(views.at(-1)).toEqual({ url: APPLES, toolId: "md", packageUrl });
   });
 });
