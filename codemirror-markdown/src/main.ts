@@ -5,6 +5,7 @@ export const plugins = [
     type: "patchwork:datatype",
     id: "markdown",
     name: "Markdown",
+    description: "A Markdown text document: notes, plans, reports and write-ups, with comments.",
     icon: "FileText",
     async load() {
       const { MarkdownDatatype } = await import("./datatype.js");
