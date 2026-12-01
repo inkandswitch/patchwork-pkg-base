@@ -33,6 +33,7 @@ export const plugins = [
 		type: "patchwork:datatype",
 		id: "new-file",
 		name: "New File",
+		description: "A file of any kind, named by its extension: code, data, plain text, an image or a PDF, for work that has no richer document type.",
 		icon: "FilePlus",
 		async load() {
 			return NewFileDatatype

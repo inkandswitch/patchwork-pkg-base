@@ -14,6 +14,7 @@ export const plugins = [
 		type: "patchwork:datatype",
 		id: "chat",
 		name: "Chat",
+		description: "A chat room: messages between people, with replies, attachments and presence.",
 		icon: "MessageSquare",
 		async load() {
 			return (await import("./datatype")).ChatDatatype
