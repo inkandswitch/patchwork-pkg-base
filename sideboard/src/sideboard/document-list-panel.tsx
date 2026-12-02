@@ -123,14 +123,22 @@ export function DocumentListPanel(props: {
   // Gated on folderReady: the walk recursively finds folder docs across the
   // tree, so kicking it off before the root has loaded would flood the repo and
   // keep the whole widget blank. Let the top level paint first, then reveal.
-  createEffect(() => {
-    if (!folderReady()) return;
+  //
+  // A filter is a temporary view (see folder-open.ts), so nothing is revealed
+  // into the tree while one is up. Clearing it reveals whatever is selected
+  // then, mounted or not: a row you clicked in the results was mounted only
+  // by the search, and goes away with it unless its folders open.
+  createEffect((wasFiltering: boolean) => {
+    const filtering = !!filter();
+    if (!folderReady() || filtering) return filtering || wasFiltering;
     const selected = selectedDocUrls();
     if (!selected.length) {
       setAutoExpandedFolders(new Set());
-      return;
+      return false;
     }
-    if (selected.every((url) => isMounted(props.element, url))) return;
+    if (!wasFiltering && selected.every((url) => isMounted(props.element, url))) {
+      return false;
+    }
     let cancelled = false;
     foldersToReveal(props.repo, props.folderUrl, selected).then((folders) => {
       if (!cancelled) setAutoExpandedFolders(folders);
@@ -138,7 +146,8 @@ export function DocumentListPanel(props: {
     onCleanup(() => {
       cancelled = true;
     });
-  });
+    return false;
+  }, false);
 
   function open(detail: OpenDocumentEventDetail) {
     props.element.dispatchEvent(createOpenEvent(detail));
