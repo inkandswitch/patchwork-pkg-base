@@ -9,20 +9,11 @@ import type {
   PatchworkViewElement,
 } from "@inkandswitch/patchwork-elements";
 import type { FolderDoc } from "@inkandswitch/patchwork-filesystem";
-import {
-  createEffect,
-  createSignal,
-  onCleanup,
-  Show,
-  Suspense,
-} from "solid-js";
-import {
-  filterMatches,
-  setRenaming,
-  autoExpandedFolders,
-} from "../state.ts";
+import { createEffect, onCleanup, Show, Suspense } from "solid-js";
+import { setRenaming, autoExpandedFolders } from "../state.ts";
 import { DocumentList } from "./document-list.tsx";
 import { watchFolder } from "./auto-expand.ts";
+import { createFolderOpenState } from "./folder-open.ts";
 import Item from "./item.tsx";
 import { ItemName } from "./name.tsx";
 import { LoadingRow } from "./loading-row.tsx";
@@ -58,7 +49,9 @@ export default function Folder(props: {
   filter: string;
   clearFilter(): void;
 }) {
-  const [expanded, setExpanded] = createSignal(false);
+  // A filter is a temporary view over the tree; see folder-open.ts.
+  const folderOpen = createFolderOpenState(() => props.filter);
+  const { open: isOpen, expand, toggle, reveal } = folderOpen;
 
   const [folder, handle] = useDocument<FolderDoc>(() => props.url, props);
   createEffect(() => {
@@ -73,29 +66,18 @@ export default function Folder(props: {
   const depthStyle = () => ({ "--depth": depth() + 1 });
   const folderDepthStyle = () => ({ "--depth": depth() });
 
-  createEffect((last) => {
-    if (
-      !last &&
-      props.filter &&
-      filterMatches(props.filter, folder()!?.title ?? props.name)
-    ) {
-      setExpanded(true);
-    }
-    return props.filter;
-  });
-
   // Auto-expand when this folder lies on the path to a selected doc. The set is
   // computed from folder data by the panel (see auto-expand.ts), so it reveals
   // deeply nested selections without us having to eagerly mount the subtree:
   // as each ancestor expands it mounts the next level, which re-reads the set.
   createEffect(() => {
-    if (autoExpandedFolders().has(props.url)) setExpanded(true);
+    if (autoExpandedFolders().has(props.url)) reveal();
   });
 
   // Hold a drag over this folder's row for a second and it opens, so you can
   // drop inside it. It only ever opens: closing a folder you're aiming into
   // would take the target away. Re-arms when the drag leaves.
-  const dragOpen = createHoverTimer(1000, () => setExpanded(true));
+  const dragOpen = createHoverTimer(1000, expand);
   onCleanup(dragOpen.stop);
 
   // Rename shows in two places: the folder's own title (what the row shows)
@@ -118,7 +100,7 @@ export default function Folder(props: {
       folder.docs.unshift(freshy);
     });
     props.clearFilter();
-    setExpanded(true);
+    reveal();
     props.open(freshy);
     setRenaming(h.url + "/0");
   }
@@ -152,7 +134,7 @@ export default function Folder(props: {
             )
           );
         }
-        if (overRow?.getAttribute("data-dnd-item") === props.url && !expanded()) {
+        if (overRow?.getAttribute("data-dnd-item") === props.url && !isOpen()) {
           dragOpen.start();
         }
       }}
@@ -171,7 +153,7 @@ export default function Folder(props: {
           repo: props.repo,
           rootFolderHandle: props.rootFolderHandle,
           element: props.element,
-          expand: () => setExpanded(true),
+          expand,
         });
       }}
     >
@@ -191,9 +173,9 @@ export default function Folder(props: {
         rootFolderHandle={props.rootFolderHandle}
         parentFolderHandle={props.parentFolderHandle}
         itemIndex={props.itemIndex}
-        isExpanded={expanded()}
-        onToggleExpand={() => setExpanded((yn) => !yn)}
-        expand={() => setExpanded(true)}
+        isExpanded={isOpen()}
+        onToggleExpand={toggle}
+        expand={expand}
         createInside={createInside}
         openWith={(toolId) => {
           props.open({
@@ -212,10 +194,10 @@ export default function Folder(props: {
           class="document-list-folder__toggle"
           on:click={(event: MouseEvent) => {
             event.stopImmediatePropagation();
-            setExpanded((yn) => !yn);
+            toggle();
           }}
         >
-          <Show when={expanded()} fallback={<Chevron />}>
+          <Show when={isOpen()} fallback={<Chevron />}>
             <Chevron style={{ rotate: "90deg" }} />
           </Show>
         </span>
@@ -229,7 +211,7 @@ export default function Folder(props: {
       <div
         role="group"
         class="document-list-folder__contents"
-        classList={{ "document-list-folder__contents--hidden": !expanded() && !props.filter }}
+        classList={{ "document-list-folder__contents--hidden": !isOpen() }}
         data-depth={depth()}
         style={depthStyle()}
       >
@@ -238,7 +220,7 @@ export default function Folder(props: {
             find() its entire subtree on mount, loading the whole tree at once
             and making the folder appear to suspend on its descendants rather
             than just its own handle. */}
-        <Show when={expanded() || !!props.filter}>
+        <Show when={folderOpen.expanded() || !!props.filter}>
           <Suspense fallback={<LoadingRow depth={depth() + 1} />}>
             <DocumentList
               docs={folder()?.docs}
