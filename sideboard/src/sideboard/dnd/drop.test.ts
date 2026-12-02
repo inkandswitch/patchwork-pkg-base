@@ -218,6 +218,80 @@ describe("executeDrop", () => {
     expect(names(root)).toEqual(["inner"]);
   });
 
+  // A doc linked from two folders, and an empty folder to drag it into.
+  function linkedTwice() {
+    const shared = repo.create({ name: "s" }).url;
+    const link = { name: "s", type: "x", url: shared };
+    const a = repo.create<FolderDoc>({ title: "a", docs: [link] });
+    const b = repo.create<FolderDoc>({ title: "b", docs: [{ ...link }] });
+    const c = repo.create<FolderDoc>({ title: "c", docs: [] });
+    const root = repo.create<FolderDoc>({
+      title: "root",
+      docs: [
+        { name: "a", type: "folder", url: a.url },
+        { name: "b", type: "folder", url: b.url },
+        { name: "c", type: "folder", url: c.url },
+      ],
+    });
+    const inside = (f: DocHandle<FolderDoc>, index: number) =>
+      rowSpot({ id: f.url, url: f.url, parentUrl: root.url, index }, "inside");
+    return { shared, a, b, c, root, inside };
+  }
+  const from = (url: AutomergeUrl, parentUrl: AutomergeUrl, index: number) => ({
+    draggedIds: [`${parentUrl}/${index}`],
+    draggedUrls: [url],
+    draggedItems: [{ url, name: "s", type: "x", parentUrl, index }],
+    sourceToolId: "",
+    copyMode: false,
+  });
+
+  it("moves only the link that was dragged, not every link to that doc", async () => {
+    for (const [dragged, other] of [["b", "a"], ["a", "b"]] as const) {
+      const t = linkedTwice();
+      await executeDrop(
+        from(t.shared, t[dragged].url, 0),
+        t.inside(t.c, 2),
+        repo,
+        t.root,
+        true
+      );
+      expect(names(t.c)).toEqual(["s"]);
+      expect(names(t[dragged])).toEqual([]);
+      expect(names(t[other])).toEqual(["s"]);
+    }
+  });
+
+  it("finds the dragged link in its folder even if its index has moved", async () => {
+    const t = linkedTwice();
+    t.b.change((doc) => void doc.docs.unshift({ name: "new", type: "x", url: repo.create({}).url }));
+    await executeDrop(from(t.shared, t.b.url, 0), t.inside(t.c, 2), repo, t.root, true);
+    expect(names(t.b)).toEqual(["new"]);
+    expect(names(t.a)).toEqual(["s"]);
+    expect(names(t.c)).toEqual(["s"]);
+  });
+
+  it("moving into a folder that already links to the doc leaves one link", async () => {
+    const t = linkedTwice();
+    await executeDrop(from(t.shared, t.a.url, 0), t.inside(t.b, 1), repo, t.root, true);
+    expect(names(t.b)).toEqual(["s"]);
+    expect(names(t.a)).toEqual([]);
+  });
+
+  it("copying into a folder that already links to the doc says so", async () => {
+    const t = linkedTwice();
+    await expect(
+      executeDrop(
+        { ...from(t.shared, t.a.url, 0), copyMode: true },
+        t.inside(t.b, 1),
+        repo,
+        t.root,
+        true
+      )
+    ).rejects.toThrow(DropError);
+    expect(names(t.a)).toEqual(["s"]);
+    expect(names(t.b)).toEqual(["s"]);
+  });
+
   it("from another view, adds a link at the spot", async () => {
     const root = folder("a", "b");
     const other = repo.create({ name: "z" }).url;
