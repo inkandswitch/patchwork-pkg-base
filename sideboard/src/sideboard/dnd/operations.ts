@@ -27,9 +27,16 @@ function extractPlainDocLink(docLink: DocLink): DocLink {
 export interface DropOperation {
   draggedIds: string[];
   draggedUrls: AutomergeUrl[];
-  // Full payload items, used to add links when the dragged docs
-  // aren't part of this sideboard's folder tree
-  draggedItems?: Array<{ url: AutomergeUrl; name?: string; type?: string }>;
+  // Full payload items: where each dragged docref sits (so a move takes
+  // that link and no other), and what to add when the dragged docs aren't
+  // part of this sideboard's folder tree
+  draggedItems?: Array<{
+    url: AutomergeUrl;
+    name?: string;
+    type?: string;
+    parentUrl?: AutomergeUrl;
+    index?: number;
+  }>;
   sourceToolId: string;
   copyMode: boolean;
 }
@@ -78,7 +85,8 @@ export async function executeDrop(
 
   const sources = await findSources(
     rootFolderHandle,
-    operation.draggedUrls,
+    operation.draggedItems ??
+      operation.draggedUrls.map((url) => ({ url })),
     repo
   );
   const target = await folderHandle(repo, rootFolderHandle, spot.folderUrl);
@@ -166,14 +174,23 @@ export async function removeItemsByUrl(
   }
 }
 
-// Every folder the walk loads is cached here, so folderHandle() and
-// isDescendantFolder() can read it without loading again.
+/**
+ * The docref each dragged item stands for: exactly one per item. A doc can be
+ * linked from several folders (and twice from one), so the url alone doesn't
+ * say which link was dragged; the row's parent and index do. If the tree has
+ * changed since the drag began and that index no longer holds the doc, take
+ * its link in the same folder, and failing that its first link anywhere.
+ *
+ * Every folder the walk loads is cached, so folderHandle() and
+ * isDescendantFolder() can read it without loading again.
+ */
 async function findSources(
   rootFolderHandle: DocHandle<FolderDoc>,
-  draggedUrls: AutomergeUrl[],
+  dragged: Array<{ url: AutomergeUrl; parentUrl?: AutomergeUrl; index?: number }>,
   repo: Repo
 ): Promise<ItemLocation[]> {
-  const sources: ItemLocation[] = [];
+  const draggedUrls = new Set(dragged.map((item) => item.url));
+  const found = new Map<AutomergeUrl, ItemLocation[]>();
   const visitedFolders = new Set<AutomergeUrl>();
 
   async function traverse(
@@ -190,8 +207,10 @@ async function findSources(
 
     for (let i = 0; i < docs.length; i++) {
       const doc = docs[i];
-      if (draggedUrls.includes(doc.url)) {
-        sources.push({ url: doc.url, folderUrl, index: i, item: doc });
+      if (draggedUrls.has(doc.url)) {
+        const list = found.get(doc.url) ?? [];
+        list.push({ url: doc.url, folderUrl, index: i, item: doc });
+        found.set(doc.url, list);
       }
       if (doc.type !== "folder" || !doc.url) continue;
       if (doc.url === folderUrl || visitedFolders.has(doc.url)) continue;
@@ -211,7 +230,36 @@ async function findSources(
   }
 
   await traverse(rootFolderHandle.url, rootFolderHandle.doc()?.docs, 0);
+
+  const sources: ItemLocation[] = [];
+  const taken = new Set<string>();
+  for (const item of dragged) {
+    const links = (found.get(item.url) ?? []).filter(
+      (link) => !taken.has(link.folderUrl + "/" + link.index)
+    );
+    const inParent = links.filter((link) => link.folderUrl === item.parentUrl);
+    const source =
+      inParent.find((link) => link.index === item.index) ??
+      inParent[0] ??
+      links[0];
+    if (!source) continue;
+    taken.add(source.folderUrl + "/" + source.index);
+    sources.push(source);
+  }
   return sources;
+}
+
+/**
+ * The links to put in `folder`, leaving out any doc it already links to (and
+ * any doc that appears twice among them): a folder holds one link per doc.
+ */
+function notAlreadyIn(folder: FolderDoc, links: DocLink[]): DocLink[] {
+  const present = new Set(folder.docs?.map((doc) => doc.url) ?? []);
+  return links.filter((link) => {
+    if (present.has(link.url)) return false;
+    present.add(link.url);
+    return true;
+  });
 }
 
 async function folderHandle(
@@ -341,10 +389,14 @@ async function performMove(
   ).length;
   const index = spot.index - removedBefore;
 
+  // Moving a doc into a folder that already links to it just takes away the
+  // link it was dragged from.
+  let added: DocLink[] = [];
   target.change((doc) => {
-    doc.docs.splice(index, 0, ...removedItems);
+    added = notAlreadyIn(doc, removedItems);
+    if (added.length) doc.docs.splice(index, 0, ...added);
   });
-  return landedAt(spot.folderUrl, index, removedItems);
+  return landedAt(spot.folderUrl, index, added);
 }
 
 // Add links for docs dragged in from outside this sideboard's folder tree
@@ -415,8 +467,17 @@ async function performCopy(
     if (item) itemsToCopy.push(extractPlainDocLink(item));
   }
 
+  const fresh = notAlreadyIn(target.doc()!, itemsToCopy);
+  if (!fresh.length) {
+    const name = itemsToCopy[0]?.name;
+    throw new DropError(
+      itemsToCopy.length === 1 && name
+        ? `“${name}” is already in this folder.`
+        : "Those are already in this folder."
+    );
+  }
   target.change((doc) => {
-    doc.docs.splice(spot.index, 0, ...itemsToCopy);
+    doc.docs.splice(spot.index, 0, ...fresh);
   });
-  return landedAt(spot.folderUrl, spot.index, itemsToCopy);
+  return landedAt(spot.folderUrl, spot.index, fresh);
 }
