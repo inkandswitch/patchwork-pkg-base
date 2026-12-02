@@ -20,12 +20,38 @@ import type {
 } from "../../types";
 import type { HasPatchworkMetadata } from "@inkandswitch/patchwork-filesystem";
 import { DEFAULT_TIME_WINDOW, getStrategyKey } from "../utils";
-import * as tasklib from "@awarth/tasklib";
+import { getRegistry } from "@inkandswitch/patchwork-plugins";
+
+/**
+ * The Tasks package's client, a `patchwork:library` plugin. Where it is
+ * installed, grouping runs as work on the person's own queue (in a pool's
+ * worker, off this page's thread); where it is not, it runs in the page.
+ */
+const TASKS_LIBRARY = "tasks";
+
+/** The few parts of the task client this hook uses. */
+interface TaskClient {
+  doWork(
+    repo: Repo,
+    request: { importUrl: string; input: unknown; key: string }
+  ): Promise<unknown>;
+}
+
+async function taskClient(): Promise<TaskClient | undefined> {
+  const libraries = getRegistry("patchwork:library");
+  if (!libraries.has(TASKS_LIBRARY)) return undefined;
+  try {
+    return (await libraries.load(TASKS_LIBRARY))?.module as TaskClient;
+  } catch {
+    return undefined;
+  }
+}
 
 // Short cooldown between consecutive dispatches to suppress duplicate enqueues
 // while a task is still in-flight / has yet to update `cachedHeads`. The
 // primary dispatch gate is the precise group-boundary condition below; this is
-// just a safety net.
+// just a safety net. (With Tasks installed, the task's key also makes a second
+// ask join the one still running, across tabs.)
 const DISPATCH_COOLDOWN_MS = 5 * 1000;
 
 export interface CachedHistory {
@@ -96,20 +122,23 @@ export function useCachedHistory(
 
   let lastDispatchTime = 0;
 
-  const dispatchTask = (sourceUrl: AutomergeUrl) => {
-    if (localStorage.useTasks) {
-      tasklib
-        .queue("automerge:2xrHArq3QwSGHaeUdquP7ECTpnEL" as AutomergeUrl)
-        .addTask<AutomergeUrl, void>({
+  const dispatchTask = async (sourceUrl: AutomergeUrl) => {
+    lastDispatchTime = Date.now();
+    const tasks = await taskClient();
+    if (tasks) {
+      try {
+        await tasks.doWork(repo, {
+          importUrl: new URL(/* @vite-ignore */ "../task.js", import.meta.url)
+            .href,
           input: sourceUrl,
-          importUrl: new URL(/* @vite-ignore */ "../task.js", import.meta.url),
+          key: `history-view:${sourceUrl}`,
         });
-      lastDispatchTime = Date.now();
+      } catch (error) {
+        console.warn("history-view: grouping task did not finish", error);
+      }
     } else {
-      import("../task").then((m) => {
-        m.default(sourceUrl);
-        lastDispatchTime = Date.now();
-      });
+      const m = await import("../task");
+      await m.default(sourceUrl, { repo });
     }
   };
 
@@ -151,7 +180,7 @@ export function useCachedHistory(
       // Bootstrap: no history doc yet — dispatch to create one.
       if (!histDoc) {
         if (Date.now() - lastDispatchTime < DISPATCH_COOLDOWN_MS) return;
-        dispatchTask(source.url);
+        void dispatchTask(source.url);
         return;
       }
 
@@ -171,7 +200,7 @@ export function useCachedHistory(
         return;
       }
 
-      dispatchTask(source.url);
+      void dispatchTask(source.url);
     };
 
     source.on("change", onChange);
@@ -261,7 +290,7 @@ export function useCachedHistory(
       setIsRecalculating(true);
     }
     const source = sourceHandle();
-    if (source) dispatchTask(source.url);
+    if (source) void dispatchTask(source.url);
   };
 
   const setLabel = (hash: string, label: string) => {
