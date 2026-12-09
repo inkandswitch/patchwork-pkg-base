@@ -3,10 +3,6 @@ import type {FileDoc} from "../types"
 import {createBinaryUrl} from "../utils"
 import {isBinaryFileDoc} from "../datatype"
 
-export type ImageFileDoc = FileDoc & {
-	extension: "svg" | "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp"
-}
-
 export function ImageFileViewer(props: {doc: FileDoc}) {
 	const imgUrl = createMemo(() => {
 		if (isBinaryFileDoc(props.doc)) {

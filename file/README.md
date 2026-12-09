@@ -49,6 +49,42 @@ Build and sync to Patchwork:
 pnpm push
 ```
 
+## Which view opens a file
+
+File shows a file in one of its own viewers or in an installed tool, whichever
+claims it most closely. A tool for `file` docs says what it opens on its
+registry entry:
+
+```js
+{
+	type: "patchwork:tool",
+	id: "svg-editor",
+	supportedDatatypes: ["file"],
+	extensions: ["svg"], // and/or mimeTypes: ["image/svg+xml"]
+	// ...
+}
+```
+
+A file is several kinds of thing at once, the most particular first: its
+extension, the media type that extension stands for, the media type the doc
+carries, their families, and any file.
+
+```
+logo.svg   .svg   image/svg+xml   image/*   */*
+```
+
+The viewer that names the earliest of these opens the file, and equal claims
+go by id. File's own viewers (`src/components/viewers.tsx`) name media types
+only, so a tool that names an extension comes before them, and a file no tool
+claims opens as it always did. `reads: ["text"]` or `["bytes"]` keeps a viewer
+to content stored that way.
+
+The host picks a doc's tool by datatype alone, so File is still what opens a
+file doc, and it shows the chosen tool in a `<patchwork-view>` of the same
+doc. Two things follow. A tool that embeds File gets File's own viewer, not
+itself again. And once a tool claims a file, "Open with… → File" shows that
+tool too; the file's text is in the Raw view.
+
 ## Adding CodeMirror extensions from outside
 
 A tool that shows a text file with `<patchwork-view tool-id="file">` can add
@@ -119,11 +155,13 @@ file/
 ├── src/
 │   ├── components/        # Solid.js components
 │   │   ├── FileEditor.tsx       # Main editor component
+│   │   ├── viewers.tsx          # File's own viewers and what each opens
 │   │   ├── TextFileEditor.tsx   # Text editing
 │   │   ├── ImageFileViewer.tsx  # Image display
 │   │   ├── PDFFileViewer.tsx    # PDF display
 │   │   ├── HTMLFileViewer.tsx   # HTML preview
 │   │   └── ReadOnlyTextViewer.tsx # Read-only text viewer
+│   ├── choose.ts          # Which view opens a file
 │   ├── datatype.ts        # File datatype definition
 │   ├── tool.tsx           # Plugin tool implementation
 │   ├── types.ts           # TypeScript type definitions

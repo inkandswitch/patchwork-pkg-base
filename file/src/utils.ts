@@ -1,24 +1,5 @@
 // Utility functions for file handling
 
-export const VIDEO_EXTENSIONS = ["mp4", "webm", "ogg"]
-export const IMAGE_EXTENSIONS = [
-	"svg",
-	"png",
-	"jpg",
-	"jpeg",
-	"gif",
-	"webp",
-	"bmp",
-]
-
-export const isImageFile = (doc: {extension: string}) => {
-	return IMAGE_EXTENSIONS.includes(doc.extension?.toLowerCase())
-}
-
-export const isVideoFile = (doc: {extension: string}) => {
-	return VIDEO_EXTENSIONS.includes(doc.extension?.toLowerCase())
-}
-
 // An object URL carries the blob's type as its Content-Type. Without one the
 // browser resolves the response as text/plain, which is fine for <img> (it
 // sniffs the bytes) but means an <iframe> renders a PDF as source instead of

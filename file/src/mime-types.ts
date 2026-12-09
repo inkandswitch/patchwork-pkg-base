@@ -49,10 +49,15 @@ const mimeTypes: Record<string, string> = {
 	".jpeg": "image/jpeg",
 	".gif": "image/gif",
 	".webp": "image/webp",
+	".bmp": "image/bmp",
 	".pdf": "application/pdf",
 }
 
+/** The media type an extension stands for, if we know it. */
+export function mimeTypeOf(extension: string): string | undefined {
+	return mimeTypes[extension.startsWith(".") ? extension : `.${extension}`]
+}
+
 export function getMimeType(extension: string): string {
-	const ext = extension.startsWith(".") ? extension : `.${extension}`
-	return mimeTypes[ext] || "text/plain"
+	return mimeTypeOf(extension) || "text/plain"
 }
