@@ -23,7 +23,7 @@ import type {
   DraftSummary,
   HasDrafts,
 } from "../draft-types.js";
-import { SKIPPED_DATATYPES, canonicalUrl } from "../clone-policy.js";
+import { canonicalUrl, isDraftContent } from "../clone-policy.js";
 import {
   createChangeGrouper,
   type TimelineGroupingSpec,
@@ -159,8 +159,9 @@ export const DraftStateProvider = (element: HTMLElement) => {
   // even while a draft is selected (where it goes unused) so switching back to
   // main is instant.
   const mountCounts = new Map<AutomergeUrl, number>();
-  // Cached "is this an app-global datatype we skip?" verdict per mounted url,
-  // resolved lazily since reading `@patchwork.type` means loading the doc.
+  // Cached "is this doc not draft content?" verdict per mounted url (see
+  // `isDraftContent`), resolved lazily since reading `@patchwork` means loading
+  // the doc.
   // Absent = unresolved, treated as not-skipped (visible) until known.
   const skipVerdicts = new Map<AutomergeUrl, boolean>();
 
@@ -330,15 +331,14 @@ export const DraftStateProvider = (element: HTMLElement) => {
   // Resolve (creating on first use) the host doc's main draft. Main's clones
   // are identity mappings — nothing is forked; the only host-doc side effect
   // is the `mainDraftUrl` scalar, which the timeline's `@patchwork` path skip
-  // filters out. App-global datatypes the draft machinery never treats as
-  // content are left alone (`null`). A failed attempt is retried next time.
+  // filters out. A host doc that isn't draft content (see `isDraftContent`) is
+  // left alone (`null`). A failed attempt is retried next time.
   function ensureMainDraftDoc(): Promise<DocHandle<DraftDoc> | null> {
     if (mainDraftReady) return mainDraftReady;
     const attempt = (async () => {
       await ready;
       if (disposed || !hostDocHandle) return null;
-      const hostType = hostDocHandle.doc()?.["@patchwork"]?.type;
-      if (hostType != null && SKIPPED_DATATYPES.has(hostType)) return null;
+      if (!isDraftContent(hostDocHandle.doc()?.["@patchwork"])) return null;
       const mainDraft = await ensureMainDraft(repo, hostDocHandle);
       if (disposed) return null;
       scheduleRewalk();
@@ -519,8 +519,9 @@ export const DraftStateProvider = (element: HTMLElement) => {
 
   // Main's summary. Its members come from the main draft's identity clones once
   // it exists; before the first draft is created (no main draft) we fall back to
-  // the docs mounted beneath us, minus the app-global datatypes the overlay
-  // would never fork. Members are sorted by url so the diff above is positional.
+  // the docs mounted beneath us, minus those that aren't draft content (see
+  // `isDraftContent`), which the overlay would never fork. Members are sorted
+  // by url so the diff above is positional.
   function computeMainSummary(): DraftSummary {
     const url = mainDraftHandle?.url ?? docUrl;
     const childCount = mainDraftHandle?.doc()?.drafts.length ?? 0;
@@ -570,17 +571,17 @@ export const DraftStateProvider = (element: HTMLElement) => {
     }
   }
 
-  // Resolve (once, cached) whether a mounted doc is an app-global datatype we
-  // exclude from the main-case membership. On failure we leave it unresolved,
-  // so the doc stays visible — mirroring the overlay's "fall back to forking".
+  // Resolve (once, cached) whether a mounted doc isn't draft content (see
+  // `isDraftContent`) and so is excluded from the main-case membership. On
+  // failure we leave it unresolved, so the doc stays visible — mirroring the
+  // overlay's "fall back to forking".
   function ensureSkipVerdict(url: AutomergeUrl): void {
     if (skipVerdicts.has(url)) return;
     void (async () => {
       try {
         const handle = await repo.find<HasDrafts>(url);
         if (disposed) return;
-        const type = handle.doc()?.["@patchwork"]?.type;
-        const skipped = type != null && SKIPPED_DATATYPES.has(type);
+        const skipped = !isDraftContent(handle.doc()?.["@patchwork"]);
         if (skipVerdicts.get(url) === skipped) return;
         skipVerdicts.set(url, skipped);
         // A now-confirmed not-skipped doc may belong in the main draft.

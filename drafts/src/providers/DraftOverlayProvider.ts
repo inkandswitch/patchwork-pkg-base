@@ -14,7 +14,7 @@ import {
 } from "@inkandswitch/patchwork-providers";
 
 import type { CheckedOutDraft, DraftDoc } from "../draft-types.js";
-import { SKIPPED_DATATYPES, canonicalUrl } from "../clone-policy.js";
+import { canonicalUrl, isDraftContent } from "../clone-policy.js";
 
 const HANDLE_DESCRIPTOR_SELECTOR = "repo:handle-descriptor";
 const CHECKED_OUT_SELECTOR = "draft:checked-out";
@@ -235,7 +235,8 @@ export const DraftOverlayProvider = (element: HTMLElement) => {
   // doc (if any) so nested views freeze with the doc they live in;
   // `OverlayRepo` honors heads on the backing url.
   //  - On "main" (no draft): no clone, just the (maybe pinned) original.
-  //  - Skipped docs (account, contacts): the real doc, never forked.
+  //  - Docs that aren't draft content (account, contacts, tool storage, docs
+  //    marked `draftContent: false`): the real doc, never forked.
   //  - Everything else on a draft: the per-draft clone (pinned when checked out).
   async function resolveDescriptor(
     original: AutomergeUrl
@@ -264,17 +265,16 @@ export const DraftOverlayProvider = (element: HTMLElement) => {
     });
   }
 
-  // A doc is skipped when its `@patchwork.type` is in `SKIPPED_DATATYPES`. On
-  // any failure we fall back to cloning (the existing behaviour), which is the
-  // safe default — a doc that should be skipped merely keeps forking, it isn't
-  // lost.
+  // A doc is skipped when its `@patchwork` says it isn't draft content (see
+  // `isDraftContent`). On any failure we fall back to cloning (the existing
+  // behaviour), which is the safe default — a doc that should be skipped
+  // merely keeps forking, it isn't lost.
   async function isSkippedDoc(original: AutomergeUrl): Promise<boolean> {
     try {
-      const handle = await liveRepo.find<{ "@patchwork"?: { type?: string } }>(
-        original
-      );
-      const type = handle.doc()?.["@patchwork"]?.type;
-      return type != null && SKIPPED_DATATYPES.has(type);
+      const handle = await liveRepo.find<{
+        "@patchwork"?: { type?: string; draftContent?: boolean };
+      }>(original);
+      return !isDraftContent(handle.doc()?.["@patchwork"]);
     } catch {
       return false;
     }
