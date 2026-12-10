@@ -1,0 +1,6 @@
+dist
+node_modules
+.pushwork
+.DS_Store
+.vscode
+.env
