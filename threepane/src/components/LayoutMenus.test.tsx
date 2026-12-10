@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 import { ContextTabs } from "./ContextTabs";
 import { FrameTopBar } from "./FrameTopBar";
+import { Tray } from "./Tray";
 import { EDIT_LAYOUT_EVENT, type LayoutEdit } from "../layoutEdits";
 import type { ToolSlot } from "../types";
+import { REQUIRED_TRAY_TOOLS } from "../datatypes";
 
 vi.mock("@inkandswitch/patchwork-elements", () => ({}));
 vi.mock("@inkandswitch/patchwork-plugins", () => ({
@@ -147,5 +149,40 @@ describe("the top bar's doctitle tools", () => {
     expect(edits).toEqual([
       { lane: "doctitle", action: "remove", id: "doc-openwith" },
     ]);
+  });
+});
+
+describe("the tray's menu", () => {
+  const tray = (slots: ToolSlot[], addable: { id: string; name: string }[] = []) =>
+    mount(() => <Tray slots={() => slots} addable={() => addable} />);
+
+  it("removes a tool", () => {
+    tray(["tray-a"]);
+    rightClick(host.querySelector('[data-tray-id="tray-a"]')!);
+    expect(menuItems().map((b) => b.textContent)).toEqual([
+      "Copy tool id",
+      "Remove",
+    ]);
+    menuItems()[1].click();
+    expect(edits).toEqual([{ lane: "tray", action: "remove", id: "tray-a" }]);
+  });
+
+  it("doesn't offer to remove a required tool", () => {
+    const [required] = REQUIRED_TRAY_TOOLS;
+    tray([required]);
+    rightClick(host.querySelector(`[data-tray-id="${required}"]`)!);
+    expect(menuItems().map((b) => b.textContent)).toEqual(["Copy tool id"]);
+  });
+
+  it("adds a tool that isn't in it", () => {
+    tray(["tray-a"], [{ id: "tray-b", name: "B" }]);
+    rightClick(host.querySelector('[data-tray-id="tray-a"]')!);
+    expect(menuItems().map((b) => b.textContent)).toEqual([
+      "Copy tool id",
+      "Remove",
+      "Add B",
+    ]);
+    menuItems()[2].click();
+    expect(edits).toEqual([{ lane: "tray", action: "add", id: "tray-b" }]);
   });
 });

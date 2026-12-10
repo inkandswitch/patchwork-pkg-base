@@ -67,9 +67,10 @@ export type ContextLaneConfig = {
 /**
  * The threepane layout config (its own document, referenced from
  * `AccountDoc.tools["threepane"]`). The context sidebar is host chrome and
- * still registry-driven (every `patchwork:component` tagged `"context-tool"`),
- * but the system tray is configured here: `tray` is the explicit list of tools
- * docked at the bottom-left, in order.
+ * still registry-driven (every `patchwork:component` tagged `"context-tool"`).
+ * The system tray is the explicit list `tray`, in order, then every
+ * `patchwork:component` tagged `"system-tray"` that isn't listed, less
+ * anything in `trayRemoved`.
  */
 export type ThreepaneConfigDoc = {
   sidebar: { widgets: ToolSlot[] };
@@ -80,6 +81,9 @@ export type ThreepaneConfigDoc = {
   context?: ContextLaneConfig;
   /** The system-tray tools, docked at the frame's bottom-left, in order. */
   tray: ToolSlot[];
+  /** Tools taken out of the tray, so they stay out, listed or not (all but
+   *  REQUIRED_TRAY_TOOLS). */
+  trayRemoved?: string[];
   /**
    * Schema version (see THREEPANE_CONFIG_VERSION). Missing on docs made before
    * versioning; those get their defaults backfilled once, then this is set.

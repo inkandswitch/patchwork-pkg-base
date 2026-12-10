@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLayoutEdit, contextLane } from "./layoutEdits";
+import { applyLayoutEdit, contextLane, trayLane } from "./layoutEdits";
 import type { ThreepaneConfigDoc } from "./types";
 
 const config = (): ThreepaneConfigDoc => ({
@@ -93,5 +93,60 @@ describe("doctitle tools", () => {
     expect(doc.doctitle.hidden).toEqual(["doc-openwith"]);
     applyLayoutEdit(doc, { lane: "doctitle", action: "show", id: "doc-openwith" });
     expect(doc.doctitle.hidden).toEqual([]);
+  });
+});
+
+describe("tray tools", () => {
+  const systemTray = [
+    { id: "tray-a", name: "A" },
+    { id: "tray-b", name: "B" },
+    { id: "tray-c", name: "C" },
+  ];
+  const lane = (doc: ThreepaneConfigDoc) =>
+    trayLane(doc.tray, systemTray, doc.trayRemoved).map(String);
+
+  it("are the listed ones in order, then the unlisted tagged ones, once each", () => {
+    const doc = config();
+    doc.tray = ["tray-b", ["tray-x", "automerge:x" as any], "tray-b"];
+    expect(lane(doc)).toEqual(["tray-b", "tray-x,automerge:x", "tray-a", "tray-c"]);
+  });
+
+  it("can be removed whichever form their slot is, and stay out", () => {
+    const doc = config();
+    doc.tray = ["tray-a", ["tray-a", "automerge:x" as any], "tray-x"];
+    applyLayoutEdit(doc, { lane: "tray", action: "remove", id: "tray-a" });
+    applyLayoutEdit(doc, { lane: "tray", action: "remove", id: "tray-b" });
+    applyLayoutEdit(doc, { lane: "tray", action: "remove", id: "tray-b" });
+    expect(doc.tray).toEqual(["tray-x"]);
+    expect(doc.trayRemoved).toEqual(["tray-a", "tray-b"]);
+    expect(lane(doc)).toEqual(["tray-x", "tray-c"]);
+  });
+
+  it("stay out even if listed again, all but the required ones", () => {
+    const doc = config();
+    doc.tray = ["theme-tray", "tray-x", "tray-a"];
+    doc.trayRemoved = ["tray-x", "tray-a", "theme-tray"];
+    expect(lane(doc)).toEqual(["theme-tray", "tray-b", "tray-c"]);
+  });
+
+  it("come back by adding, at the end of the listed ones", () => {
+    const doc = config();
+    doc.tray = ["tray-x"];
+    applyLayoutEdit(doc, { lane: "tray", action: "remove", id: "tray-b" });
+    applyLayoutEdit(doc, { lane: "tray", action: "add", id: "tray-b" });
+    applyLayoutEdit(doc, { lane: "tray", action: "add", id: "tray-x" });
+    expect(doc.trayRemoved).toEqual([]);
+    expect(doc.tray).toEqual(["tray-x", "tray-b"]);
+    expect(lane(doc)).toEqual(["tray-x", "tray-b", "tray-a", "tray-c"]);
+  });
+
+  it("leave the title bar alone", () => {
+    const doc = config();
+    applyLayoutEdit(doc, { lane: "tray", action: "remove", id: "doc-openwith" });
+    applyLayoutEdit(doc, { lane: "tray", action: "add", id: "doc-presence" });
+    expect(doc.doctitle.tools.map(String)).toEqual([
+      "doc-openwith",
+      "sync-indicator,automerge:x",
+    ]);
   });
 });

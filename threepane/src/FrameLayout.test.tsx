@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { createSignal } from "solid-js";
 import { getRegistry } from "@inkandswitch/patchwork-plugins";
 import { FrameLayout } from "./PatchworkFrame";
+import type { ToolSlot } from "./types";
 
 // the real one defines <patchwork-view> against a repo; the layout doesn't need it
 vi.mock("@inkandswitch/patchwork-elements", () => ({}));
@@ -32,7 +33,10 @@ beforeEach(() => {
   } as any);
 });
 
-function mount(accountBarInPopover: boolean) {
+function mount(
+  accountBarInPopover: boolean,
+  traySlots: () => ToolSlot[] | undefined = () => []
+) {
   const [collapsed, setCollapsed] = createSignal(false);
   const sidebarState = {
     isSidebarCollapsed: collapsed,
@@ -52,7 +56,7 @@ function mount(accountBarInPopover: boolean) {
         sidebarState={sidebarState as any}
         sidebarResize={{ handleMouseDown: () => {}, handleToggleClick: () => {} }}
         sidebarWidgets={() => []}
-        traySlots={() => []}
+        traySlots={traySlots}
         configHandle={() => undefined}
         rootFolderUrl={() => undefined}
         widgetsReady={() => false}
@@ -170,6 +174,41 @@ describe("background components", () => {
     expect(backgrounds(f.host)).toHaveLength(0);
     register("bg-a", ["background"]);
     expect(backgrounds(f.host)).toHaveLength(1);
+    f.dispose();
+  });
+});
+
+describe("system tray", () => {
+  const trayItems = (host: Element) => [
+    ...host.querySelectorAll<HTMLElement>("[data-tray-id]"),
+  ];
+  const trayIds = (host: Element) =>
+    trayItems(host).map((el) => el.dataset.trayId);
+
+  it("waits for the config doc, then shows the listed tools before the rest", () => {
+    register("tray-a", ["system-tray"]);
+    register("tray-b", ["system-tray"]);
+    const [slots, setSlots] = createSignal<ToolSlot[] | undefined>();
+    const f = mount(false, slots);
+    expect(f.host.querySelector(".frame__tray-dock")).toBeNull();
+
+    setSlots(["tray-b"]);
+    expect(trayIds(f.host)).toEqual(["tray-b", "tray-a"]);
+    const before = trayItems(f.host);
+
+    register("tray-c", ["system-tray"]);
+    expect(trayIds(f.host)).toEqual(["tray-b", "tray-a", "tray-c"]);
+    expect(trayItems(f.host)[0]).toBe(before[0]);
+    expect(trayItems(f.host)[1]).toBe(before[1]);
+    f.dispose();
+  });
+
+  it("shows a system-tray component even with nothing listed", () => {
+    const f = mount(false);
+    expect(f.host.querySelector(".frame__tray-dock")).toBeNull();
+    register("tray-a", ["system-tray"]);
+    expect(trayIds(f.host)).toEqual(["tray-a"]);
+    expect(f.host.querySelector(".threepane-sidebar--has-tray")).not.toBeNull();
     f.dispose();
   });
 });
