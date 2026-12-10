@@ -21,6 +21,7 @@ import {
   getStoredNumber,
   getStoredBoolean,
   DEFAULT_SIDEBAR_WIDTH,
+  useTaggedComponents,
 } from "./hooks";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarWidgets } from "./components/SidebarWidgets";
@@ -32,6 +33,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   onCleanup,
   onMount,
   Show,
@@ -478,10 +480,11 @@ function FramePopover(props: { view: SelectedView; onClose: () => void }) {
   );
 }
 
-// Host-side frame chrome: the left (account) sidebar plus a slot for the main
-// column (`children`). Rendered once and kept mounted across the no-doc → doc
-// transition; only its `children` (the main column) swap. The right context
-// sidebar/tray are host chrome rendered by `PatchworkFrameInner`.
+// Host-side frame chrome: the left (account) sidebar, the system tray and the
+// background components, plus a slot for the main column (`children`).
+// Rendered once and kept mounted across the no-doc → doc transition; only its
+// `children` (the main column) swap. The right context sidebar is host chrome
+// rendered by `PatchworkFrameInner`.
 export function FrameLayout(props: {
   accountDocUrl: AutomergeUrl;
   sidebarState: SidebarState;
@@ -551,6 +554,13 @@ export function FrameLayout(props: {
   // closes — it's hidden with CSS (below), not unmounted, so its tools keep
   // running.
   const hasTray = () => props.traySlots().length > 0;
+
+  // Components tagged `"background"` (see `useTaggedComponents`), mounted here:
+  // inside the frame's providers, outside the collapsing sidebar and the
+  // document area. Keyed by id, since the registry hands back new entries on
+  // every change and keying on those would remount them all.
+  const backgroundTagged = useTaggedComponents("background");
+  const background = createMemo(() => backgroundTagged().map((c) => c.id));
 
   // One `patchwork:open-document` listener on the sidebar content, for two jobs:
   //
@@ -768,6 +778,10 @@ export function FrameLayout(props: {
           <Tray slots={props.traySlots} />
         </div>
       </Show>
+
+      <For each={background()}>
+        {(id) => <patchwork-view component={id} />}
+      </For>
 
       {props.children}
     </>

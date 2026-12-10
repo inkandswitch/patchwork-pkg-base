@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 import { createSignal } from "solid-js";
+import { getRegistry } from "@inkandswitch/patchwork-plugins";
 import { FrameLayout } from "./PatchworkFrame";
 
 // the real one defines <patchwork-view> against a repo; the layout doesn't need it
@@ -9,6 +10,27 @@ vi.mock("@inkandswitch/patchwork-plugins", () => ({
   createDocOfDatatype2: vi.fn(),
   getRegistry: vi.fn(),
 }));
+
+// A stand-in `patchwork:component` registry; `register` fires "changed".
+let registered: { id: string; name: string; tags: string[] }[] = [];
+const listeners = new Set<() => void>();
+function register(id: string, tags: string[], name = id) {
+  registered = [...registered, { id, name, tags }];
+  listeners.forEach((fn) => fn());
+}
+
+beforeEach(() => {
+  registered = [];
+  listeners.clear();
+  vi.mocked(getRegistry).mockReturnValue({
+    all: () => registered,
+    get: (id: string) => registered.find((d) => d.id === id),
+    on: (_event: string, fn: () => void) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  } as any);
+});
 
 function mount(accountBarInPopover: boolean) {
   const [collapsed, setCollapsed] = createSignal(false);
@@ -116,6 +138,38 @@ describe("account bar", () => {
     f.clickSettings();
     expect(f.onInterceptOpen).not.toHaveBeenCalled();
     expect(f.parentOpen).toHaveBeenCalledTimes(1);
+    f.dispose();
+  });
+});
+
+describe("background components", () => {
+  // Solid sets `component` on a custom element as a property, not an attribute.
+  const backgrounds = (host: Element) =>
+    [...host.querySelectorAll("patchwork-view")].filter(
+      (el) => (el as any).component === "bg-a"
+    );
+
+  it("mount once, and stay through a collapse and a registry change", () => {
+    register("bg-a", ["background"]);
+    const f = mount(false);
+    expect(backgrounds(f.host)).toHaveLength(1);
+    const bg = backgrounds(f.host)[0];
+
+    f.setCollapsed(true);
+    register("other-a", ["context-tool"]);
+    f.setCollapsed(false);
+    expect(backgrounds(f.host)).toHaveLength(1);
+    expect(backgrounds(f.host)[0]).toBe(bg);
+
+    f.dispose();
+    expect(bg.isConnected).toBe(false);
+  });
+
+  it("mount when registered after the frame", () => {
+    const f = mount(false);
+    expect(backgrounds(f.host)).toHaveLength(0);
+    register("bg-a", ["background"]);
+    expect(backgrounds(f.host)).toHaveLength(1);
     f.dispose();
   });
 });
