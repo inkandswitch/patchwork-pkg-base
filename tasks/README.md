@@ -10,16 +10,9 @@ Automerge documents. There are three things:
   Whoever can write a queue can ask it for work and stop that work; whoever serves it runs that
   work. Ask only queues whose servers you trust with the input.
 - A **pool** is the one set of workers a machine has: the tab of a browser profile that holds a
-  Web Lock. It serves the queues it is told to, and has labels saying what kind of machine it is
-  (`browser`, and `pool:<its id>`); it takes only a task whose `needs` it has every one of.
-
-This is the core of the package: the queue datatype, the browser's pool and the background component
-that starts it, and the client other tools ask through (the `tasks-next` library). The rest of the
-package (the badge and the queue browser, the Node host, and the agent's `task_run` tool and
-running-tasks skill) comes in a second change, built on this one. Nothing here needs it: a tool asks
-for work, and this browser's pool does it, with the core alone.
-
-## The documents, and their mark
+  Web Lock, or a Node process. It serves the queues it is told to, and has labels saying what
+  kind of machine it is (`browser`, `node`, what a Node host was told it has, and `pool:<its
+  id>`); it takes only a task whose `needs` it has every one of.
 
 Queues and tasks belong to a person, or to the app, never to the document they do work for. Each
 says so in its `@patchwork`, with `draftContent: false` beside its type (`task-queue-next` for a
@@ -27,8 +20,7 @@ queue, `task-next` for a task): the mark Patchwork's drafts read (once patchwork
 `drafts-app-global-docs` change is deployed) so as never to fork a document, since a queue or a
 task copied into a draft is one no pool reads. A queue made before queues said so is marked the
 next time it is asked for work, found as someone's own (`ownQueue`), or told which document it is
-for (`markQueueFor`). So, for now, is a queue made from Patchwork's list of new documents (which
-lists the queue datatype once the queue browser, in the second change, is here): the
+for (`markQueueFor`). So, for now, is a queue made from Patchwork's list of new documents: the
 queue datatype's `init` writes the mark, but core's `createDocOfDatatype2` then replaces all of
 `@patchwork`, so such a queue is unmarked until its first ask outside a draft (an ask in a draft
 lands in the draft's copy of it, which no pool reads). A document task code makes to hand its asker
@@ -56,8 +48,8 @@ What a task writes is in its worker's Repo before its run's ending is said, and 
 host's Repo over the pipe (see Offline and partition), normally within milliseconds, and others as
 that Repo syncs it. That is not promised by the time the work resolves, so a reader waits for it
 as for any document made elsewhere (`findWhenThere`, or a handle's changes). What a worker had not
-yet sent over its pipe when its host went (a tab closed) is lost with it: the worker keeps
-nothing, and keeping it is left to the Repo.
+yet sent over its pipe when its host went (a tab closed, a process stopped) is lost with it:
+the worker keeps nothing, and keeping it is left to the Repo.
 
 **Mostly once**: asked of a queue that several of a person's devices serve, a task runs on one of
 them, once, unless the device running it dies part way, or two devices cannot hear each other at
@@ -75,8 +67,9 @@ two and a half seconds says it has no slots there, ranks nothing and takes nothi
 stops says the same as its last word; when the pools taking change, what is not yet taken is
 ranked anew. A task can still be started twice where a word about slots, or a run just taken, is
 on its way as another pool decides: the later of the two runs then gives way to the earlier, which
-goes on. A task never fails for want of a device: one that needs what no pool serving its queue
-has waits.
+goes on. Measured by simulation with the real pool. A task never fails for
+want of a device: one that needs what no pool serving its queue has waits, and the queue browser
+says what it waits for.
 
 ## Asking for work
 
@@ -101,9 +94,9 @@ the site's Repo, in Node one of your own.
   a pool hands the next run of a code to the idle worker that last ran it, which still holds what
   it loaded. Left out, a machine runs as many as it has slots for. It is written on the task, not
   the entry. `title` is a few words a person can read, saying what this task does ("Count block 3
-  of 10"): views show it in place of the code's name. It is written on the task (trimmed, at most
-  200 characters; a blank one is left out), and no rule reads it. Like needs and `atOnce`, a task
-  keeps the title it was first asked with.
+  of 10"): the queue browser and the badge show it in place of the code's name. It is written on
+  the task (trimmed, at most 200 characters; a blank one is left out), and no rule reads it. Like
+  needs and `atOnce`, a task keeps the title it was first asked with.
 - `watch(repo, queueUrl, key, onChange)` follows the key and calls `onChange` with its state
   (`waiting`, `running`, `stalled`, `stopping`, `succeeded`, `failed`, `cancelled`), progress,
   log lines, result and error. It returns how to stop watching.
@@ -132,8 +125,8 @@ const stop = tasks.watch(repo, queueUrl, key, (view) => {
 });
 ```
 
-A secret a task needs (an API key) goes in its input under `keys`, which the package's views do
-not show (they read `keys: (hidden)`, at any depth of the input). Everyone who can read the queue
+A secret a task needs (an API key) goes in its input under `keys`, which the queue browser does
+not show (it reads `keys: (hidden)`, at any depth of the input). Everyone who can read the queue
 can still read it, for good, so ask such work only of queues whose audience may have it.
 
 ## Writing a task
@@ -178,11 +171,22 @@ the task returns. `ctx` holds:
   in its own time.
 - `taskUrl`, `key`, and `run`, this run's id.
 
-In a browser's pool, a task's code may import relative paths and URLs, and every name in the
-page's import map. On the site that includes `@automerge/automerge`, `@automerge/automerge-repo`
-and their `/slim` builds (all mapped to the slim builds, the same modules the run worker's Repo
-uses), and Patchwork's other externals. (The Node host, in the second change, allows the same
-Automerge names, so code that imports Automerge by bare name runs unchanged on either.)
+What a task's code may import depends on where it runs:
+
+- On a Node host: relative and absolute paths (its own neighbours), Node's built-in modules
+  (`node:fs`, `fs`), and by bare name only `@automerge/automerge`, `@automerge/automerge/slim`,
+  `@automerge/automerge-repo` and `@automerge/automerge-repo/slim`, which are the host's own
+  copies, the same module instances as `ctx.repo`'s, and `@inkandswitch/patchwork-plugins`, the
+  thread's own registry (see below). Any other bare name fails with an error naming what it may
+  import. Code of a package given with `--local` also imports the other
+  dependencies in its own `node_modules`.
+- In a browser's pool: relative paths and URLs, and every name in the page's import map. On the
+  site that includes `@automerge/automerge`, `@automerge/automerge-repo` and their `/slim` builds
+  (all mapped to the slim builds, the same modules the run worker's Repo uses), and Patchwork's
+  other externals.
+
+So code that imports Automerge by bare name (to append to a text with `splice`, say) runs
+unchanged on either; the probes' append task is such a task.
 
 **A pool has the plugin registry.** A pool is a headless Patchwork: the same documents, the same
 installed packages, the same plugin registry, and no DOM. So a task's code asks the registry as
@@ -197,39 +201,50 @@ export default async (input, ctx) => {
 };
 ```
 
-`loadWhenReady` waits until the plugin is registered, for as long as the run does where the pool
-has no such package. `load` answers at once, with `undefined` for a plugin the registry does not
-have, and also for a load that is under way when its package moves to a new version (core's
-registry drops it); asked again, it gives the new version. A module the code already has stays the
-version it was.
+`loadWhenReady` waits until the plugin is registered: a Node host fills its registry a quarter of
+a second to a second or so after it starts, and a package that arrives while a run waits is found
+then. It waits for as long as the run does where the pool has no such package. `load` answers at
+once, with `undefined` for a plugin the registry does not have, and also for a load that is under
+way when its package moves to a new version (core's registry drops it); asked again, it gives the
+new version. A module the code already has stays the version it was.
 
 A pool's workers find out nothing themselves. In a browser, the tab that runs the pool sends its
 pool's worker its own registry, which core filled, as the pool starts and whenever any registry
 changes (registry types made later too); the pool's worker hands it to each run worker, in its
-settings as it starts and again on each change. What crosses is a snapshot: each installed
-plugin's description and its package URL, an HTTP(S) URL or an Automerge URL pinned to heads
-(`src/registry-snapshot.ts`). A run worker's registry is made to agree with the latest snapshot
-before any task's code is imported, and each plugin's `load()` imports its package in that worker
-with the same loader the page uses. A plugin whose code needs the DOM is listed like any other,
-and fails only when something in a pool loads it; a lookup by id gives whichever package
-registered that id, in the version the pool has installed. A pool is the tasks package, so every
-run worker registers the task client (`tasks-next`, see Using it from another package) in its own
-registry as it starts, from its own build, before any task's code is imported; an installed one
-replaces it like any other registration, and where that one goes, the pool's own comes back.
+settings as it starts and again on each change. What crosses is a snapshot: each installed plugin’s description and
+its package URL, an HTTP(S) URL or an Automerge URL pinned to heads (`src/registry-snapshot.ts`). A run worker's registry is made to agree with the
+latest snapshot before any task's code is imported, and each plugin's `load()` imports its
+package in that worker with the same loader the page uses. On a Node host,
+`--modules automerge:…` names a module-settings document: the host runs core's ModuleWatcher on
+it, imports each package from disk (its files written by the same materialise that fetches task
+code), fills its own registry, and sends its threads the same snapshot with where each package is
+on disk. A host without `--modules` has only what every pool registers itself: the task client, from its own build. A plugin whose code needs the DOM is
+listed like any other, and fails only when something in a pool loads it; a lookup by id gives
+whichever package registered that id, in the version the pool has installed. A pool is the tasks
+package, so every run worker and run thread registers the task client (`tasks-next`, see Using it
+from another package) in its own registry as it starts, from its own build, before any task's
+code is imported; an installed one replaces it like any other registration, and where that one
+goes, the pool's own comes back.
+
+A Node host's registry has less than a page's. It finds a package's plugins by importing its
+entry as carried code, so a package whose entry imports by bare name anything but the shared
+names above is missing from it, and the host logs that it failed to import it. A package that
+lists its plugins in its `package.json` (`patchwork.plugins`, core's manifest) is missing too, as
+is any package the settings document names by an http url, which the host's watcher still tries
+to fetch (`package.json` beside it), failing with no network.
 
 What must not happen twice guards itself. A run's id is in the task's `runs` before its code is
 called, after every earlier run, so code can look there (and write its run's id beside its
 effects) to know whether it is the second to try. `earlier(task, runId)` in `task-runs.js` reads
-this for a long run kept in a document of its own. `src/tasks/wait.ts` is a small task to copy;
-the build puts it at `dist/tasks/wait.js` (`WAIT_TASK_PATH`), a way to try a queue out without
-writing any code.
+this for a long run kept in a document of its own. `src/tasks/wait.ts` is a small task to copy.
 
 A task that writes into a document over time first puts a value of its own there, naming its
 run (`ctx.run`), in one assignment, and from then on writes only inside that value, checking in
 each change that the value there still names its run. Two runs' values put in one place merge to
 one of them, whole, the same everywhere, and the other's writes stay in the value that lost; so a
 run taken over while cut off from the sync server, which goes on writing, cannot mix its writes
-with those of the run that replaced it.
+with those of the run that replaced it. No tool in this tree does this yet; the probes' append
+task shows the appends alone.
 
 ## Having work done from a page
 
@@ -290,100 +305,108 @@ await tasks.stopWork(repo, key);
 So the work goes on when the asking page closes, as long as another tab of this browser, or
 another machine serving the queue, is there to do it (closing the tab that runs the pool
 interrupts its runs, and whichever pool comes next starts them again), is done once however many
-pages ask under one key, a stop ends it for good, and every page of theirs, in any tab or on any
-machine, sees it (`watchWork`) and can stop it (`stopWork`). A tab that does not hold its
-browser's pool asks through its own site Repo all the same: what it writes reaches the tab that
-holds the pool through the database and heads channel the site's Repos share, and the pool's
-writes come back the same way.
+pages ask under one key, a stop ends it for good, and every page of theirs, in any tab or on any machine, sees it
+(`watchWork`) and can stop it (`stopWork`). A tab that does not hold its browser's pool asks
+through its own site Repo all the same: what it writes reaches the tab that holds the pool
+through the database and heads channel the site's Repos share, and the pool's writes come back
+the same way.
 
-## Serving a queue in a browser
+## Serving a queue
 
-Install the package through module settings (`pnpm build`, then `pnpm push` and `pnpm register`).
-A page takes part in its browser's pool through the package's component `task-pool-next`
-(`src/pool-starter.ts`), which draws nothing and is tagged `background`. A frame mounts every
-`patchwork:component` tagged `background` once, inside its providers (so such a component can ask
-for tool storage), with no chrome, for as long as the frame lives, naming no package. The tiling
-frame does; threepane does with patchwork-base's `threepane-background-and-tray` change. Mounted,
-the component starts the page's pool host (one per page, however many mount it); let go, the last
-one lets the pool go (it takes nothing new, its runs end, and the lock passes on). Of the tabs
-taking part, the one that holds the Web Lock `patchwork-tasks-pool` runs the pool, in a worker that
-runs tasks in run workers it can end, and the others wait to take over. That tab pipes the site's
-Repo to the pool's worker and to each run worker (see Offline and partition). A browser's pool has
-`browser` and `pool:<its id>`, so a task that needs anything else is left for a machine that has
-it. A frame that mounts no background components takes part once a page in it asks for work:
-`doWork` mounts the component itself (`joinPool`), and where the tasks package is not installed
-that mounts nothing, and the work waits on the queue for the person's other machines.
-
+**In a browser.** Install the package through module settings (`pnpm build`, then `pnpm push` and
+`pnpm register`). A page takes part in its browser's pool through the package's component
+`task-pool-next` (`src/pool-starter.ts`), which draws nothing and is tagged `background`. A frame
+mounts every `patchwork:component` tagged `background` once, inside its providers (so such a
+component can ask for tool storage), with no chrome, for as long as the frame lives, and shows
+every `system-tray` component in its tray, naming no package for either. The tiling frame does
+both. Threepane does both with patchwork-base's threepane change, the branch
+`threepane-background-and-tray`, which is not merged yet. Without it, threepane mounts no
+background component and shows the badge only where the person's threepane config lists it in
+its tray, and a threepane page joins its browser's pool when it first asks for work (see below).
+Mounted, the component starts the page's pool host (one per page, however many mount it); let go,
+the last one lets the pool go (it takes nothing new, its runs end, and the lock passes on). Of the tabs taking part, the one
+that holds the Web Lock `patchwork-tasks-pool` runs the pool, in a worker that runs tasks in run
+workers it can end, and the others wait to take over. That tab pipes the site's Repo to the
+pool's worker and to each run worker (see Offline and partition). A browser's pool has `browser` and
+`pool:<its id>`, so a task that needs anything else is left for a machine that has it. A frame
+that mounts no background components takes part once a page in it asks for work: `doWork`
+mounts the component itself (`joinPool`), and where the tasks package is not installed that
+mounts nothing, and the work waits on the queue for the person's other machines.
 Which queues it serves is kept in the account's tool storage for this package
 (`account.toolStorage['tasks-next']`, a document Patchwork's frame makes the first time it is
 needed). Its root is the list: each served queue is a key of its own, the queue's url, holding
 `true`; and `own` names one's own queue, which is served too. With nothing to make before writing,
 changes made at once on devices that have not synced all keep: two joins both stand. `servedOf`,
 `ownQueueOf`, `setServed` and `ownQueue` in `src/task-client.js` are the only code that knows this.
-A tool serves a queue with `joinQueue(repo, queueUrl)` and stops with `leaveQueue(repo, queueUrl)`.
+To serve a queue, open it in the Task Queue Browser and press Join queue; there you can also Leave.
+A tool does the same with `joinQueue(repo, queueUrl)` and `leaveQueue(repo, queueUrl)`.
 
 **Sharing work.** Whoever serves a queue runs the code its tasks name, so serving someone else's
-queue is a person's choice, and there are two ways to make it. To join it is to serve it from every
-browser of theirs, from then on: it is written in their account. To lend to it is to serve it from
-this browser for as long as a page there says so: `lend(queueUrl)` returns how to stop, and stops by
-itself when its page goes. The page holds a shared Web Lock named for the queue, which the tab that
-runs the pool reads (and looks for again every lapse, since a closed tab says nothing), so it works
-from any tab, writes nothing to any document, and leaves the person's other browsers alone. This is
-for work that the people who have one document open want done together: the document keeps a queue's
-url (`makeQueueFor(repo, docUrl)` makes one, which nothing serves until someone does), each page
-asks that queue (`doWork(repo, request, { queue })`, with `watchWork` and `stopWork` given the same
-option) and lends while it is shown, once its person has said yes. Whichever pool has a free slot
-takes the next piece, so nothing is divided among people ahead of time, and a key that is the same
-for everyone makes a piece asked by five pages run once.
+queue is a person's choice, and there are two ways to make it. To join it is to serve it from
+every browser of theirs, from then on: it is written in their account. To lend to it is to serve
+it from this browser for as long as a page there says so: `lend(queueUrl)` returns how to stop,
+and stops by itself when its page goes. The page holds a shared Web Lock named for the queue,
+which the tab that runs the pool reads (and looks for again every lapse, since a closed tab says
+nothing), so it works from any tab, writes nothing to any document, and leaves the person's
+other browsers alone. This is for work that the people who have one document open want done
+together: the document keeps a queue's url (`makeQueueFor(repo, docUrl)` makes one, which
+nothing serves until someone does), each page asks that queue
+(`doWork(repo, request, { queue })`, with `watchWork` and `stopWork` given the same option) and
+lends while it is shown, once its person has said yes. Whichever pool has a free slot takes the
+next piece, so nothing is divided among people ahead of time, and a key that is the same for
+everyone makes a piece asked by five pages run once.
 
 A queue made for a document says so: `for` is that document's automerge url. `makeQueueFor` writes
 it and no title, so that the queue keeps no name the document's next rename would leave behind;
 `makeQueue(repo, title, { for: docUrl })` writes it beside a title (and leaves it out when it is not
 a document's url), for a tool that must work with a Tasks package from before `makeQueueFor`. It is
-advice for people, which no rule reads: views name such a queue by its document as it is titled now,
-and not by any title it was made with. Where only the queue can be read (Patchwork's own title bar,
-which asks the queue's datatype), one with no title is a task queue. `queueFor(queueDoc)` reads it
-(null where a queue names none). A queue made before queues could say it is told with
-`markQueueFor(repo, queueUrl, docUrl)`, which finds the queue and writes `for` only if it names no
-document yet; it rejects, writing nothing, for a `docUrl` that is not a document's url. A tool that
-keeps a queue's url in its document calls it once it has the queue, and harms nothing by calling it
-again.
+advice for people, which no rule reads: the badge's popover and the queue's page name such a queue
+by its document as it is titled now, and not by any title it was made with. Where only the queue can
+be read (Patchwork's own title bar, which asks the queue's datatype), one with no title is a task
+queue. `queueFor(queueDoc)` reads it (null where a queue names none). A queue made before queues
+could say it is told with `markQueueFor(repo, queueUrl, docUrl)`, which finds the queue and writes
+`for` only if it names no document yet; it rejects, writing nothing, for a `docUrl` that is not a
+document's url. A tool that keeps a queue's url in its document calls it once it has the queue, and
+harms nothing by calling it again.
 
 `doWork` and `run` also take `until`, a signal that stops the waiting and nothing else: the task
 goes on, and can be followed again under its key.
 
 **Being a good guest.** A browser that serves a queue is lending someone's computer, and whoever
-is sitting at it comes first. Each browser has a mode, kept in that browser alone (localStorage; a
-computer's manners are its own, not the account's): *never* takes none, for a machine that should
-sit out; *always* takes tasks whenever there are any, and is what a browser does until told
-otherwise; *when I'm not busy* pauses for 30 seconds after any typing, clicking or scrolling in a
-Patchwork tab and, in Chrome and Edge, while the CPU is under serious load (read only while a
-Patchwork tab has focus); *only when I'm away* waits until the browser says the person has left the
-computer alone for a minute or locked the screen (Idle Detection: Chrome and Edge, with the
-person's permission). Every tab that takes part in the pool says what it sees
-(`src/browser/host-activity.ts`), and the pool's worker decides once a second
-(`src/browser/availability-watch.ts`, by `src/availability.ts`). A pool that is paused says it has
-no slots, as one still listening does, so no other pool holds back for it and work goes to
-machines that are taking; the runs it has go on to their end. It cannot tell that its person is
-busy in another app: only the last mode covers that. (The queue browser, in the second change, is
-where a person picks the mode.)
+is sitting at it comes first. Each browser has a mode, chosen in the queue browser and kept in
+that browser alone (localStorage; a computer's manners are its own, not the account's): *never*
+takes none, for a machine that should sit out; *always* takes tasks whenever there are any, and
+is what a browser does until told otherwise; *when I'm not
+busy* pauses for 30 seconds after any typing, clicking or scrolling in a Patchwork tab and, in
+Chrome and Edge, while the CPU is under serious load (read only while a Patchwork tab has focus);
+*only when I'm away* waits until the browser says the person has left the computer alone for a
+minute or locked the screen (Idle Detection: Chrome and Edge, with the person's permission). Every
+tab that takes part in the pool says what it sees (`src/browser/host-activity.ts`), and the
+pool's worker decides once a second (`src/browser/availability-watch.ts`, by
+`src/availability.ts`). A pool that is paused says it has no slots, as one still listening does,
+so no other pool holds back for it and work goes to machines that are taking; the runs it has go
+on to their end. It cannot tell that its person is busy in another app: only the last mode covers
+that. A Node host has no modes.
 
 **What a machine has.** A task's `needs` are labels, and a pool takes it only if it has every
 one. Each of a person's machines is a pool of its own, so this is also how work is kept to the
-right one of their own machines. A browser's pool has, by itself: `browser`; `pool:<its id>`, for
+right one of their own machines. A pool has, by itself: `browser` or `node`; `pool:<its id>`, for
 work that must run on that machine in particular; its memory, as `ram:<gigabytes>` for every size
 up to its own (so `needs: ['ram:16']` runs on a machine with 32; a browser says a rounded amount
-with a ceiling, 16 in Chrome, and nothing in Safari or Firefox); and, above the first, the number
-of its rules (below). The rest its person gives it, for what only they know (that it is near a
-database, has a GPU, has a program installed), kept in that browser alone. The labels a pool gives
-itself cannot be given by hand, so no machine claims to be another. Labels are what a machine
-says of itself: they send work to the right place, and they protect nothing. Data a machine must
-not see has to be kept from it by what gives out documents. A browser that should take no tasks
-at all, whatever the account's other browsers serve, is set to *never* (see Being a good guest).
+with a ceiling, 16 in Chrome, and nothing in Safari or Firefox; a Node host says what the system
+has); and, above the first, the number of its rules (below). The rest its person gives it, for
+what only they know (that it is near a database, has a GPU, has a program installed): a Node
+host with `--has`, a browser in the queue browser under "This browser has", kept in that browser
+alone. The labels a pool gives itself cannot be given by hand, so no machine claims to be
+another. Labels are what a machine says of itself: they send work to the right place, and they
+protect nothing. Data a machine must not see has to be kept from it by what gives out documents.
+A browser that should take no tasks at all, whatever the account's other browsers serve, is set
+to *never* (see Being a good guest).
 
 **Whose machine.** A pool says whose it is with everything else it says of itself: the url of
-that person's contact document, which a browser's pool reads from the account open in the page.
-`served()` gives it as `contact`. It is for people; no rule reads it.
+that person's contact document, which a browser's pool reads from the account open in the page
+and a Node host is told with `--contact`. The queue browser shows it beside each pool serving a
+queue, and `served()` gives it as `contact`. It is for people; no rule reads it.
 
 **Builds that differ.** People load new builds at different times, so tabs of one browser, and
 machines serving one queue, run different builds as a matter of course. Most builds change nothing
@@ -399,30 +422,97 @@ another could misread, and work together with nothing said.
   that changes what is written, or what a record means, in a way a build without the change would
   get wrong. A task asked under rules above the first needs a pool that has them, by `needs`
   (`rules:2`; a pool has every number up to its own), so a pool on older rules leaves it and it
-  waits. And each pool says its number as it says it serves: a pool that hears one on newer rules
-  serving a queue takes nothing from that queue while it does, and says no slots there. The pool
-  on the newer rules carries on. The number is 1 today.
+  waits, and the queue browser says it was asked with a newer version than any pool serving has.
+  And each pool says its number as it says it serves: a pool that hears one on newer rules
+  serving a queue takes nothing from that queue while it does, says no slots there, and tells its
+  person (the badge reads "needs a newer version"; a Node host logs it). The pool on the newer
+  rules carries on. The number is 1 today.
 
 What a task's own code needs of a machine (a version of a library, a program) is said the same
 way, as a label the task needs and the machine was said to have.
 
 **One's own queue.** A person always has one: whatever first needs it makes it (a page asking for
-work, the background component as it mounts), and nobody presses anything. When the storage
-document names no `own`, `ownQueue` makes the queue and writes `own` and the queue's url key
-(serving it) in one change; nothing rewrites `own` after. Making waits on nothing: it writes in the
-page's Repo and is done, with no network too. Several things in one page asking at once share one
-making, and a making's change reads `own` again before it writes. When the storage document names
-an `own` whose document this Repo does not have yet (made on another device, not yet arrived),
-`ownQueue` waits for the document, up to about half a minute, and makes nothing. The tool storage
-comes from the frame's tool-storage provider (`patchwork-tool-storage-provider`, which threepane
-and the tiling frame mount), asked from the element that asks, or else from the first such
-provider in the page: where none answers within five seconds, nothing is written, and `doWork`
-says "This page has nowhere to keep your task queues, so nothing was changed."
+work, the background component as it mounts, the badge as it mounts), and nobody presses
+anything. When the storage document names no `own`, `ownQueue` makes the queue and writes `own`
+and the queue's url key (serving it) in one change; nothing rewrites `own` after. Making waits on
+nothing: it writes in the page's Repo and is done, with no network too. Several things in one page
+asking at once share one making, and a making's change reads `own` again before it writes. When
+the storage document names an `own` whose document this Repo does not have yet (made on another
+device, not yet arrived), `ownQueue` waits for the document, up to about half a minute, and makes
+nothing. The tool storage comes from the frame's tool-storage provider
+(`patchwork-tool-storage-provider`, which threepane and the tiling frame mount), asked from the
+element that asks, or else from the first such provider in the page: where none answers within
+five seconds, the badge says "This page has nowhere to keep your task queues, so nothing was
+changed." and nothing is written.
 
 One gap is accepted. Two first uses that have not met (two devices or tabs, offline from each
 other) each make a storage document, or each make an own queue; one wins on every replica, and what
 was written into the other is not seen. This is an open problem for the Automerge team (the
 write-up "Concurrent First Creation"); nothing here repairs it.
+
+What a person sees of it, each read from what is (this page's pool host, the storage document,
+the queue's document, what is heard on the queue's channel), and never starting anything:
+
+- **The badge** (a title bar tool, and the same as a `system-tray` component) shows, for each
+  served queue, how many tasks it lists and what this browser's pool is doing: running here
+  (with how many runs), served by another tab, finishing up (handing over to a newer build, or
+  let go), or not running here, with why in its tooltip (nothing on the page has started it;
+  this browser serves none of the person's queues; this browser cannot keep its tabs to one pool;
+  the pool could not start, with what it said and when it tries again). It opens the queue
+  browser. As it mounts it asks for own, saying "Making your queue…" until that is done (at once,
+  unless the frame's provider has to make the storage); a person who left their own queue is
+  offered it to open and join again.
+- **The queue browser** (the Task Queue Browser tool) shows the pools heard serving the queue
+  (name, slots, busy, what each has; this browser's marked), a line saying what this browser's
+  pool is doing in this page and why, whether this person's browsers serve the queue, whether it
+  is their own ("your queue": made for them, served by their browsers), and each
+  listed task (and when this browser takes tasks, with what its pool has decided just now and
+  why): its state (waiting, with what it needs when no pool heard has it; stalled, with
+  since when this view has seen it so), its records (which pool took it, when, how it went; a
+  stop as a stop), its log, its input (with `keys` hidden), and a Stop while it has not ended.
+  Opened, a task also says where its code is (which file of which package, or that it is written
+  into the task as a `data:` URL), links to the file when a browser can open it, and has Show
+  code, which loads the source (a `data:` URL decoded where it stands, anything else with
+  `fetch`, which the site's service worker answers for a package's files) and shows up to about
+  200 KB of it. Nothing is loaded until a person asks, and once per opening. Under what is
+  listed, **Recent** shows the last 20 tasks the queue stopped listing, latest first, each as
+  it stands in its own document: how it ended, its result or what went wrong, its records and
+  its log. A queue keeps no list of what has ended; these are read from the history of the
+  queue's document (`src/queue-history.js`), which has every entry that was ever deleted or
+  written over. Reading them costs about 10 ms on a history of 10,000 changes, so it is done at
+  most twice a second while the queue changes.
+
+**On a machine.** `pnpm build:node`, then `node dist-node/host.mjs` with:
+
+- `--queue automerge:…` a queue to serve; repeat for more.
+- `--new-queue "title"` make a queue, print its url, and serve it.
+- `--local automerge:<package>=<dir>` run that package's code from this directory instead of
+  fetching it from automerge, whichever version a task names. For a
+  machine with the package checked out and installed beside the programs its code drives (a
+  solver). This is task code only: on a host given `--modules`, the package's plugins come from
+  the copy the host writes from automerge, not from this directory.
+- `--workers 1` how many tasks run at once, each in a worker thread.
+- `--max-heap-mb 4096` the most each thread's heap may grow to; a task that needs more loses its
+  run, not the host.
+- `--data-dir ~/.patchwork-tasks` where everything is kept: the documents (`pool/`),
+  fetched code (`code/`), the pool's id (`pool-id`) and the pid
+  (`host.pid`). The id is what lets a restarted host record the runs it lost; one host to a
+  directory.
+- `--code-dir <dir>` where fetched code goes, if not under the data directory.
+- `--name <name>` what views call this pool (the machine's hostname).
+- `--modules automerge:…` a module-settings document: the packages installed on this host, whose
+  plugins its registry has (see Writing a task).
+- `--contact automerge:…` whose machine this is: the url of their contact document, shown with
+  the pool wherever pools are listed.
+- `--has unix,ollama` what this machine has, as plain labels: a task that needs a label runs only
+  on a pool that has it. Repeat it, or separate labels with commas. A host always has `node` and
+  `pool:<its id>`, and prints what it has as it starts.
+- `--sync wss://…` the sync server (`PATCHWORK_SYNC`, or Ink & Switch's).
+- `--verbose` say more.
+
+A host needs at least one `--queue` or `--new-queue`. SIGINT or SIGTERM stops it: its runs are
+told `stopping`, their threads ended at most five seconds later, and each run recorded
+`interrupted`, to be taken again. What a run that has ended wrote reaches the sync server as the host's Repo syncs it.
 
 ## Offline and partition
 
@@ -433,19 +523,22 @@ and wasm they load are the ones the page's import map names and its origin serve
 the page itself loads. A sync server that cannot be reached holds nothing up: the Repos go on
 trying, and work from what this browser keeps.
 
-**The pipe** (`src/pipe.ts`). Every worker, pool worker or run worker, reaches documents only
-through a pipe to its host's Repo: its Repo has no storage and no socket, and the pipe is its one
-network adapter. Only the host's Repo has storage and a network: in a browser, the site's Repo in
-the tab that runs the pool. The host joins its Repo to the pool's worker, and to each run worker,
-by a MessageChannel each: its end is the MessageChannel network adapter of the site's import map,
-added to the host's Repo as core adds its public reader, and the other is the worker Repo's. A pool
-is started only from a site Repo, so a browser pool always has its pipe. A job goes to its run
-worker with the task's document as the pool has it saved (null where the pool cannot export it,
-and the worker then finds it through its pipe), and the worker imports it before the code runs. A
-run worker's pipe is taken out when that run worker ends, and every pipe of a pool when its worker
-ends. The host's Repo offers a worker's Repo none of its documents (its share setting `announce`
-is false for a peer whose id starts with `task-worker-`; by default a new peer is sent every
-document the Repo has open), and gives it what it asks for, as the Repo's own access rule says.
+**The pipe** (`src/pipe.ts`). Every worker, browser or Node, pool worker or run worker, reaches
+documents only through a pipe to its host's Repo: its Repo has no storage and no socket, and the
+pipe is its one network adapter. Only the host's Repo has storage and a network: in a browser the
+site's Repo in the tab that runs the pool, in Node the host process's Repo with its directory and
+its socket. The host joins its Repo to the pool's worker, and to each run worker, by a
+MessageChannel each (a worker_threads one for each Node thread): its end is the MessageChannel
+network adapter of the site's import map, added to the host's Repo as core adds its public reader,
+and the other is the worker Repo's. A pool is started only from a site Repo, so a browser pool
+always has its pipe. A job goes to its run worker with the task's document as the pool has it saved
+(null where the pool cannot export it, and the worker then finds it through its pipe), and the worker
+imports it before the code runs. A run worker's pipe is taken out when that run worker ends, and every pipe of
+a pool when its worker ends. The host's Repo offers a worker's Repo none of its documents (its
+share setting `announce` is false for a peer whose id starts with `task-worker-`; by default a new
+peer is sent every document the Repo has open), and gives it what it asks for, as the Repo's own
+access rule says. Code fetched from automerge reaches a Node thread the same way, from the host's
+Repo, so a host with no network runs the code it has kept.
 
 **The pipe reaches into the page's Repo.** To do that, `src/pipe.ts` changes the page Repo's own
 objects in place: it adds a network adapter to `repo.networkSubsystem`, and it wraps
@@ -459,11 +552,12 @@ answer, `pipe.ts` is the one file that changes.
 |---|---|
 | Making your own queue; the pool starting | works: making writes in the page's Repo and waits on nothing, and the pool starts and serves it |
 | A tool's work (`doWork`), run by this browser's pool, its progress and result | works: asked of the person's own queue through the site's Repo and run by this browser's pool, from the tab that runs the pool (by the pipe) and from any other tab of the browser (its site Repo shares a database and a heads channel with that tab's; the pool's messages reach it on the task system's own BroadcastChannel, not through its site Repo) |
-| What a pool-run task writes into a document the page has open | reaches the site's Repo in the tab that runs the pool over the pipe, within milliseconds of the run's ending; the site's other tabs have it as they have that tab's own changes. A page reloaded before its Repo saved it, or closed before its Repo sent it, is the Repo's to answer |
-| Work that needs a device this browser is not (`needs: ['node']`, another browser's `pool:` id) | waits in the queue until one of the person's machines that has it can be reached; where this browser does not have the list of the person's queues (the account names a storage document that has not arrived), `doWork` looks for it as `findWhenThere` does, about half a minute, and then rejects with "The list of your task queues could not be found, so nothing was changed.", having asked nothing |
-| Getting the task client | works: a lookup in the realm's own registry (a page's, a run worker's); a pool always has its own build's. Where the tasks package is not installed in this browser, a tool that asks finds none, says so in a sentence of its own, does nothing else, and carries on when the package arrives |
-| Stopping work | works for work in this browser, from any of its tabs: `stopWork`, or a tool's signal, writes a stop the pool reads |
-| Task code asking the pool's plugin registry | works: the page's registry reaches the pool's workers by local messages only, and a plugin's package loads from what this browser keeps. Waits: a package this device has never had is missing from the registry until it arrives. Breaks: a plugin whose package imports another package's files that this device has never had fails to load, as it does on the page |
+| The queue browser and the badge | work: they read and write through the Repo the site hands the tool, the one the pool is piped to, so they show what the pool does and what runs wrote |
+| What a pool-run task writes into a document the page has open | reaches the site's Repo in the tab that runs the pool over the pipe, within milliseconds of the run's ending; the site's other tabs have it as they have that tab's own changes. A page reloaded before its Repo saved it, or closed before its Repo sent it, is the Repo's to answer, not this package's |
+| Work that needs a device this browser is not (`needs: ['node']`, another browser's `pool:` id) | waits in the queue until one of the person's machines that has it can be reached, and the queue browser says what it waits for; where this browser does not have the list of the person's queues (the account names a storage document that has not arrived), `doWork` looks for it as `findWhenThere` does, about half a minute, and then rejects with "The list of your task queues could not be found, so nothing was changed.", having asked nothing |
+| Getting the task client | works: a lookup in the realm's own registry (a page's, a run worker's, a run thread's); a pool always has its own build's; a Node program that is not a pool imports `dist-node/task-client.mjs` from disk. Where the tasks package is not installed in this browser, a tool that asks finds none, says so in a sentence of its own, does nothing else, and carries on when the package arrives |
+| Stopping work | works for work in this browser, from any of its tabs: `stopWork`, a tool's signal, or the queue browser's Stop writes a stop the pool reads |
+| Task code asking the pool's plugin registry | works: the page's registry reaches the pool's workers by local messages only, and a plugin's package loads from what this browser keeps, with no network as with it; a Node host restarted with no network fills its registry from the settings document and packages kept in its data directory, and its threads load them from disk. Waits: a package this device has never had is missing from the registry until it arrives, and a Node host whose settings document never arrived has an empty registry until it arrives (core's watcher does not look again for a settings document its first look failed to find, so then until the host is restarted with it within reach). Breaks: a plugin whose package imports another package's files that this device has never had fails to load, as it does on the page; a package a Node host's settings document names by an http url is fetched by the host's watcher, which fails and tries again (such a package is not in a pool's registry with the network either) |
 
 | When a partition heals | |
 |---|---|
@@ -472,13 +566,21 @@ answer, `pipe.ts` is the one file that changes.
 | A run finished while cut off | its record and what it wrote arrive; if another machine took the task meanwhile, its run, still going, gives way once it has the finished run's record, whichever of the two is first in the list, and what it wrote meanwhile is the task code's to guard (as before) |
 | Two devices each had the storage document made | the account keeps one, and what the other lists is not seen (see One's own queue) |
 
-The unit tests show these: real Repos joined by the pipe, with nothing offered and what is asked
-and written crossing (`pipe.test.ts`); two replicas that each made a queue apart agree on own when
-they meet, and both queues stay served; a replica that sees a pointer to a queue it does not have
-waits for it and makes none; a run that finished while its pool was cut off arrives with what it
-wrote, and a run another pool took meanwhile gives way to it (`task-client.test.ts`,
-`pool.test.ts`). They merge the documents by hand: a partition healed through a real sync server,
-and a cold start whose storage is slow, are not shown by them.
+A task's code imports by bare name with no network as it does online. A browser probe shows this
+with every host name unresolvable: a fresh profile gets its own queue, a pool and a finished task,
+tasks run, and, of every request DevTools sees each page and each worker make, none leaves the
+machine but the Repos' sockets to the sync server. It shows the pipe, too, with a site Repo that
+shares no storage with the task system's: a tool's `doWork` through it is run by the pool, what
+the task writes reaches that Repo, liveness and progress arrive, a run worker ended in the middle
+of writing leaves that Repo working, and the pool handed over to another tab pipes that tab's
+Repo; and it shows a second tab that does not hold the pool: its `doWork` through its own site
+Repo is run by the first tab's pool, what the task wrote reaches its site Repo, and `watchWork`
+and `stopWork` work from it. The unit tests show the rest: real Repos joined by the pipe, with nothing offered and
+what is asked and written crossing (`pipe.test.ts`); two replicas that each made a queue
+apart agree on own when they meet, and both queues stay served; a replica that sees a pointer
+to a queue it does not have waits for it and makes none; a run that finished while its
+pool was cut off arrives with what it wrote, and a run another pool took meanwhile gives way to
+it. What none of them shows yet is said at the end of Tests and probes.
 
 ## Using it from another package
 
@@ -502,8 +604,8 @@ return () => (open = false);
 ```
 
 Task code gets it when it runs. Every pool has it: the installed package's where the pool has one
-(in a browser the page's), otherwise the build of the pool that runs the code. Nothing is added to
-`ctx`:
+(in a browser the page's, on a Node host one its `--modules` list names), otherwise the build of
+the pool that runs the code. Nothing is added to `ctx`:
 
 ```js
 export default async (input, ctx) => {
@@ -512,22 +614,52 @@ export default async (input, ctx) => {
 };
 ```
 
+A Node program that is not a pool (a probe, a script) has no registry. It imports the Node build
+of the same module, `dist-node/task-client.mjs` (`pnpm build:node`), beside the host a machine
+runs (`TASKS_HOST`), or `../tasks/dist-node` in this tree:
+
+```js
+const tasks = await import(pathToFileURL(join(dirname(process.env.TASKS_HOST), 'task-client.mjs')).href);
+```
+
 ## The rules, and what is not here
 
-Read in this order. `src/task-rules.js` is what the system means: its header is the contract
-(what is written, what is read, when a pool takes, stops or gives way, and what ends a task), and
+Read in this order. `src/task-rules.js` is what the system means: its header is the contract, and
 its functions the only place the rules are written down. `src/task-advice.js` is how pools that
 may take the same task try not to (ranking and turns): no rule, and nothing in a document reads
 differently with or without it. `src/messages.js` is how machines hear of each other between
 documents. Everything else applies these.
+
+The header of `src/task-rules.js` is the contract: what is written, what is read, when a pool
+takes, stops or gives way, and what ends a task. Its functions are the only place those rules are
+written down.
 
 What is deliberately not here yet: confining a task's code (an opaque-origin worker in a
 browser), a fresh worker for every run (a worker is reused after a run that ended by itself, so
 code one task leaves running shares a thread with the next), queues one only asks of and does not
 serve, and deciding what a worker may be given: the pipe carries what the site's Repo shares with
 any peer, and what a worker may have is for the Repo and keyhive to decide (see The pipe, above).
+Each, with what it waits on, is written up in the plans kept with the experimental copy of this
+package (see Tests and probes).
 
-## Tests
+## Tests and probes
 
-`pnpm test` runs the unit tests (rules, client, pool, workers), and `pnpm typecheck` checks the
-types of everything in `src/`, the JavaScript files included (`tsc`, as `tsconfig.json` says).
+`pnpm test` runs the unit tests (rules, client, pool, workers, views), and `pnpm typecheck` checks
+the types of everything in `src/`, the JavaScript files included (`tsc`, as `tsconfig.json`
+says).
+
+The end-to-end probes, which drive real browsers, real processes and a sync server, and
+`PLANS.md`, the plans and measurements behind this README, are not in this package: they are kept
+in the `tasks/` folder of inkandswitch/patchwork-experiments, on its `aw-tasks` branch.
+
+Not shown yet, of Offline and partition:
+
+- The pipe on the deployed site, whose Repo is keyhive's, with no network, by any probe yet. The
+  probe of the real Patchwork checks it there with the network only.
+- A partition healed through a real sync server. Every "When a partition heals" row is shown by
+  unit tests that merge the documents by hand (`task-client.test.ts`, and `pool.test.ts` for a run
+  finished while cut off). One probe cuts one browser page off and lets it back; none does so
+  to a Node host, or to two devices that each wrote while apart.
+- A cold start whose storage is slow. `task-client.test.ts` shows own waited for while this browser's
+  storage reads it, on both Repo kinds, with a storage adapter of the test's own; no probe times a
+  real IndexedDB.
