@@ -41,12 +41,14 @@ export function migrateThreepaneConfig(
     doc.tray = DEFAULT_TRAY_TOOLS.slice();
   } else {
     // Append default tray tools the saved tray is missing, like
-    // llm-config-tray. slotId compares across the string and tuple forms.
+    // llm-config-tray, unless the person removed them. slotId compares across
+    // the string and tuple forms.
     const unique = uniqueSlots(doc.tray);
     if (unique.length !== doc.tray.length) doc.tray = unique;
     const present = new Set(doc.tray.map((s) => slotId(s)));
+    const removed = new Set(doc.trayRemoved ?? []);
     for (const id of DEFAULT_TRAY_TOOLS) {
-      if (!present.has(id)) {
+      if (!present.has(id) && !removed.has(id)) {
         doc.tray.push(id);
         present.add(id);
       }

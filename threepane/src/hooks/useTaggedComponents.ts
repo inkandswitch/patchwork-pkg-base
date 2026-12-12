@@ -19,6 +19,11 @@ export type TaggedComponent = {
  * Reactive to the registry's `"changed"` event, so a late-registering or
  * hot-reloaded plugin appears without a remount. When a host mounts the document
  * area in another realm, this resolves against that realm's registry.
+ *
+ * A component tagged `"background"` draws nothing and gets no document. The
+ * frame mounts it once, for as long as the frame lives, inside the frame's
+ * providers and outside the draft overlay, so it sees the live repo. It must
+ * clean up after itself on unmount.
  */
 export function useTaggedComponents(
   tag: string,

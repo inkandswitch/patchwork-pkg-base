@@ -104,6 +104,14 @@ describe("ensureThreepaneConfig", () => {
     expect(config.doctitle.tools).toEqual([]);
   });
 
+  it("doesn't bring back a default tray tool the person removed", async () => {
+    const config = oldConfig();
+    config.tray = ["theme-tray"];
+    config.trayRemoved = ["llm-config-tray"];
+    await setup(config).run();
+    expect(config.tray).toEqual(["theme-tray"]);
+  });
+
   it("always puts the theme picker back in the tray", async () => {
     const config = oldConfig();
     const { configHandle, run } = setup(config);

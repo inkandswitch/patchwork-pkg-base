@@ -1,11 +1,12 @@
-import type { ContextLaneConfig, ThreepaneConfigDoc } from "./types";
-import { slotId } from "./components/SlotView";
+import type { ContextLaneConfig, ThreepaneConfigDoc, ToolSlot } from "./types";
+import { slotId, uniqueSlots } from "./components/SlotView";
+import { REQUIRED_TRAY_TOOLS } from "./datatypes";
 
 /**
- * Asked for by the tab bar and the top bar when someone adds, removes, hides
- * or shows one of their tools. It bubbles and is composed, so the frame that
- * owns the threepane config doc answers it wherever the document area is
- * mounted (inline, or by a host). See `handleLayoutEdits`.
+ * Asked for by the tab bar, the top bar and the tray when someone adds,
+ * removes, hides or shows one of their tools. It bubbles and is composed, so
+ * the frame that owns the threepane config doc answers it wherever the
+ * document area is mounted (inline, or by a host). See `handleLayoutEdits`.
  */
 export const EDIT_LAYOUT_EVENT = "threepane:edit-layout";
 
@@ -15,7 +16,8 @@ export type LayoutEdit =
       lane: "doctitle";
       action: "add" | "remove" | "hide" | "show";
       id: string;
-    };
+    }
+  | { lane: "tray"; action: "add" | "remove"; id: string };
 
 export function dispatchLayoutEdit(from: Element, edit: LayoutEdit) {
   from.dispatchEvent(
@@ -32,6 +34,14 @@ function drop(list: string[] | undefined, id: string) {
   if (!list) return;
   for (let i = list.length - 1; i >= 0; i--) {
     if (String(list[i]) === id) list.splice(i, 1);
+  }
+}
+
+/** Splice every slot for `id` (bare or a tuple) out of `slots`, in place. */
+function dropSlot(slots: ToolSlot[] | undefined, id: string) {
+  if (!slots) return;
+  for (let i = slots.length - 1; i >= 0; i--) {
+    if (slotId(slots[i]) === id) slots.splice(i, 1);
   }
 }
 
@@ -70,6 +80,21 @@ export function applyLayoutEdit(doc: ThreepaneConfigDoc, edit: LayoutEdit) {
     }
   }
 
+  if (edit.lane === "tray") {
+    switch (edit.action) {
+      case "add":
+        drop(doc.trayRemoved, id);
+        if (!doc.tray) doc.tray = [];
+        if (!doc.tray.some((slot) => slotId(slot) === id)) doc.tray.push(id);
+        return;
+      case "remove":
+        dropSlot(doc.tray, id);
+        if (!doc.trayRemoved) doc.trayRemoved = [];
+        include(doc.trayRemoved, id);
+        return;
+    }
+  }
+
   if (!doc.doctitle) doc.doctitle = { tools: [] };
   const doctitle = doc.doctitle;
   switch (edit.action) {
@@ -79,14 +104,10 @@ export function applyLayoutEdit(doc: ThreepaneConfigDoc, edit: LayoutEdit) {
         doctitle.tools.push(id);
       drop(doctitle.hidden, id);
       return;
-    case "remove": {
-      const tools = doctitle.tools ?? [];
-      for (let i = tools.length - 1; i >= 0; i--) {
-        if (slotId(tools[i]) === id) tools.splice(i, 1);
-      }
+    case "remove":
+      dropSlot(doctitle.tools, id);
       drop(doctitle.hidden, id);
       return;
-    }
     case "hide":
       if (!doctitle.hidden) doctitle.hidden = [];
       include(doctitle.hidden, id);
@@ -129,6 +150,30 @@ export function contextLane(
     shown: all.filter((item) => !hidden.has(item.id)),
     hidden: all.filter((item) => hidden.has(item.id)),
   };
+}
+
+/**
+ * The system tray: the slots listed on the config doc, in their order, then
+ * every `"system-tray"` component (`tagged`) that isn't listed. Anything
+ * `removed` stays out, even if it's listed (a browser with an older copy of
+ * the config can list it again), except REQUIRED_TRAY_TOOLS, which always
+ * show.
+ */
+export function trayLane(
+  listed: ToolSlot[],
+  tagged: LaneItem[],
+  removed: string[] | undefined
+): ToolSlot[] {
+  const out = new Set((removed ?? []).map(String));
+  for (const id of REQUIRED_TRAY_TOOLS) out.delete(id);
+  const slots = uniqueSlots(listed).filter((slot) => !out.has(slotId(slot)));
+  const skip = new Set([...slots.map(slotId), ...out]);
+  for (const item of tagged) {
+    if (skip.has(item.id)) continue;
+    skip.add(item.id);
+    slots.push(item.id);
+  }
+  return slots;
 }
 
 /**

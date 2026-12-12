@@ -21,6 +21,7 @@ import {
   getStoredNumber,
   getStoredBoolean,
   DEFAULT_SIDEBAR_WIDTH,
+  useTaggedComponents,
 } from "./hooks";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarWidgets } from "./components/SidebarWidgets";
@@ -28,10 +29,12 @@ import { DocumentAreaRoot } from "./components/DocumentAreaRoot";
 import { HostedDocumentArea } from "./components/HostedDocumentArea";
 import { MainDocumentView } from "./components/MainDocumentView";
 import { Tray } from "./components/Tray";
+import { slotId } from "./components/SlotView";
 import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   onCleanup,
   onMount,
   Show,
@@ -43,7 +46,7 @@ import type { ToolImplementation } from "@inkandswitch/patchwork-plugins";
 import { ensureThreepaneConfig } from "./account/ensureThreepaneConfig";
 import { seedExampleDocuments } from "./account/seedExampleDocuments";
 import { handleAddToSidebar } from "./account/addToSidebar";
-import { handleLayoutEdits } from "./layoutEdits";
+import { handleLayoutEdits, trayLane } from "./layoutEdits";
 import { ensureFrameStyles } from "./ensureFrameStyles";
 import { useHandleDoc } from "./hooks/useHandleDoc";
 import { CALL_PROVIDER } from "./datatypes";
@@ -237,13 +240,18 @@ function PatchworkFrameInner(props: {
   // Derived layout lanes, read from the threepane config doc. Slots are a
   // [toolId, docId] tuple or a bare component-id string; SlotView decides how
   // to render each. `tray` is the system tray's explicit ordered list of tools,
-  // rendered by the one stable host-owned instance below.
+  // rendered by the one stable host-owned instance below. It's undefined until
+  // the config doc loads, so the tray waits for the person's choices.
   const doctitleSlots = () => threepaneConfig()?.doctitle?.tools;
   const doctitleHidden = () => threepaneConfig()?.doctitle?.hidden;
   const contextLane = () => threepaneConfig()?.context;
   const sidebarWidgets = (): ToolSlot[] =>
     threepaneConfig()?.sidebar?.widgets ?? [];
-  const traySlots = (): ToolSlot[] => threepaneConfig()?.tray ?? [];
+  const traySlots = (): ToolSlot[] | undefined => {
+    const config = threepaneConfig();
+    return config && (config.tray ?? []);
+  };
+  const trayRemoved = () => threepaneConfig()?.trayRemoved;
   const rootFolderUrl = () => accountDoc()?.rootFolderUrl;
 
   // your name, for the account bar: only a registered contact has one
@@ -286,7 +294,7 @@ function PatchworkFrameInner(props: {
 
     onCleanup(unsubscribeSelectedView);
     onCleanup(handleAddToSidebar(element, props.repo, props.handle));
-    // The tab bar's and top bar's add / remove / hide / show.
+    // The tab bar's, top bar's and tray's add / remove / hide / show.
     onCleanup(
       handleLayoutEdits(element, (fn) => threepaneConfigHandle()?.change(fn))
     );
@@ -339,6 +347,7 @@ function PatchworkFrameInner(props: {
         sidebarResize={sidebarResize}
         sidebarWidgets={sidebarWidgets}
         traySlots={traySlots}
+        trayRemoved={trayRemoved}
         configHandle={threepaneConfigHandle}
         rootFolderUrl={rootFolderUrl}
         widgetsReady={widgetsReady}
@@ -478,17 +487,23 @@ function FramePopover(props: { view: SelectedView; onClose: () => void }) {
   );
 }
 
-// Host-side frame chrome: the left (account) sidebar plus a slot for the main
-// column (`children`). Rendered once and kept mounted across the no-doc → doc
-// transition; only its `children` (the main column) swap. The right context
-// sidebar/tray are host chrome rendered by `PatchworkFrameInner`.
+// Host-side frame chrome: the left (account) sidebar, the system tray and the
+// background components, plus a slot for the main column (`children`).
+// Rendered once and kept mounted across the no-doc → doc transition; only its
+// `children` (the main column) swap. The right context sidebar is host chrome
+// rendered by `PatchworkFrameInner`.
 export function FrameLayout(props: {
   accountDocUrl: AutomergeUrl;
   sidebarState: SidebarState;
   sidebarResize: SidebarResize;
   sidebarWidgets: Accessor<ToolSlot[]>;
-  /** The system-tray tools, configured on the threepane config doc. */
-  traySlots: Accessor<ToolSlot[]>;
+  /**
+   * The system-tray tools listed on the threepane config doc; undefined until
+   * it loads.
+   */
+  traySlots: Accessor<ToolSlot[] | undefined>;
+  /** `"system-tray"` components taken out of the tray. */
+  trayRemoved?: Accessor<string[] | undefined>;
   configHandle: Accessor<DocHandle<ThreepaneConfigDoc> | undefined>;
   rootFolderUrl: Accessor<AutomergeUrl | undefined>;
   widgetsReady: Accessor<boolean>;
@@ -544,13 +559,32 @@ export function FrameLayout(props: {
   }
 
   // The system tray is docked to the frame's bottom-left, OUTSIDE the collapsing
-  // sidebar. Its tools are configured on the threepane config doc's `tray`
-  // array. We use the list here to reserve matching space at the sidebar's
+  // sidebar. Its tools are the ones listed on the threepane config doc's `tray`
+  // array, then every `"system-tray"` component that isn't listed or removed
+  // (see `trayLane`). It waits for the config doc, so it never shows a tool the
+  // person removed, or reorders (and so remounts) its tools as their choices
+  // arrive. We use the list here to reserve matching space at the sidebar's
   // bottom (so the account bar clears the dock when open) and to skip the dock
-  // entirely when nothing is configured. The dock stays mounted when the sidebar
-  // closes — it's hidden with CSS (below), not unmounted, so its tools keep
-  // running.
-  const hasTray = () => props.traySlots().length > 0;
+  // entirely when there's nothing in it. The dock stays mounted when the
+  // sidebar closes — it's hidden with CSS (below), not unmounted, so its tools
+  // keep running.
+  const systemTray = useTaggedComponents("system-tray");
+  const tray = createMemo(() => {
+    const listed = props.traySlots();
+    return listed ? trayLane(listed, systemTray(), props.trayRemoved?.()) : [];
+  });
+  const trayAddable = createMemo(() => {
+    const shown = new Set(tray().map(slotId));
+    return systemTray().filter((item) => !shown.has(item.id));
+  });
+  const hasTray = () => tray().length > 0;
+
+  // Components tagged `"background"` (see `useTaggedComponents`), mounted here:
+  // inside the frame's providers, outside the collapsing sidebar and the
+  // document area. Keyed by id, since the registry hands back new entries on
+  // every change and keying on those would remount them all.
+  const backgroundTagged = useTaggedComponents("background");
+  const background = createMemo(() => backgroundTagged().map((c) => c.id));
 
   // One `patchwork:open-document` listener on the sidebar content, for two jobs:
   //
@@ -765,9 +799,13 @@ export function FrameLayout(props: {
           classList={{ "frame__tray-dock--collapsed": isCollapsed() }}
           style={{ width: `${props.sidebarState.leftSidebarWidth()}px` }}
         >
-          <Tray slots={props.traySlots} />
+          <Tray slots={tray} addable={trayAddable} />
         </div>
       </Show>
+
+      <For each={background()}>
+        {(id) => <patchwork-view component={id} />}
+      </For>
 
       {props.children}
     </>
