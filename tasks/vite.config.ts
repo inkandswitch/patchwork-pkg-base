@@ -1,6 +1,8 @@
+import solid from 'vite-plugin-solid';
 import { defineConfig } from 'vite';
 import topLevelAwait from 'vite-plugin-top-level-await';
 import wasm from 'vite-plugin-wasm';
+import cssInjectedByJsPlugin from 'vite-plugin-css-injected-by-js';
 
 import patchworkExternals from '@inkandswitch/patchwork-bootloader/externals';
 
@@ -18,10 +20,13 @@ export default defineConfig({
   plugins: [
     topLevelAwait(),
     wasm(),
+    solid(),
+    cssInjectedByJsPlugin({ relativeCSSInjection: true }),
   ],
 
   build: {
     sourcemap: true,
+    cssCodeSplit: true,
     rollupOptions: {
       external,
       // index is the package's entry point. The other is a task that code
