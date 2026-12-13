@@ -15,8 +15,8 @@ Automerge documents. There are three things:
   id>`); it takes only a task whose `needs` it has every one of.
 
 Queues and tasks belong to a person, or to the app, never to the document they do work for. Each
-says so in its `@patchwork`, with `draftContent: false` beside its type (`task-queue-next` for a
-queue, `task-next` for a task): the mark Patchwork's drafts read (once patchwork-base's
+says so in its `@patchwork`, with `draftContent: false` beside its type (`task-queue` for a
+queue, `task` for a task): the mark Patchwork's drafts read (once patchwork-base's
 `drafts-app-global-docs` change is deployed) so as never to fork a document, since a queue or a
 task copied into a draft is one no pool reads. A queue made before queues said so is marked the
 next time it is asked for work, found as someone's own (`ownQueue`), or told which document it is
@@ -221,7 +221,7 @@ code), fills its own registry, and sends its threads the same snapshot with wher
 on disk. A host without `--modules` has only what every pool registers itself: the task client, from its own build. A plugin whose code needs the DOM is
 listed like any other, and fails only when something in a pool loads it; a lookup by id gives
 whichever package registered that id, in the version the pool has installed. A pool is the tasks
-package, so every run worker and run thread registers the task client (`tasks-next`, see Using it
+package, so every run worker and run thread registers the task client (`tasks`, see Using it
 from another package) in its own registry as it starts, from its own build, before any task's
 code is imported; an installed one replaces it like any other registration, and where that one
 goes, the pool's own comes back.
@@ -255,7 +255,7 @@ in its place (see Sharing work, below):
 - `doWork(repo, { importUrl, input, key, needs, title }, { onProgress, signal })` has the work done by
   asking the person's own queue: `ownQueue` gives it, making it if they have none, and the page
   is put in its browser's pool if nothing has put it there (`joinPool`: it appends the package's
-  background component, `task-pool-next`, inside the frame's tool-storage provider). The task is
+  background component, `task-pool`, inside the frame's tool-storage provider). The task is
   asked as `run` asks it, near this browser's pool, at once: nothing listens for pools first, and
   work that no pool serving the queue can take yet waits there. It resolves to what the code
   returned, rejects with what it threw, `onProgress` hears every change of the task, and aborting
@@ -315,7 +315,7 @@ the same way.
 
 **In a browser.** Install the package through module settings (`pnpm build`, then `pnpm push` and
 `pnpm register`). A page takes part in its browser's pool through the package's component
-`task-pool-next` (`src/pool-starter.ts`), which draws nothing and is tagged `background`. A frame
+`task-pool` (`src/pool-starter.ts`), which draws nothing and is tagged `background`. A frame
 mounts every `patchwork:component` tagged `background` once, inside its providers (so such a
 component can ask for tool storage), with no chrome, for as long as the frame lives, and shows
 every `system-tray` component in its tray, naming no package for either. The tiling frame does
@@ -333,7 +333,7 @@ that mounts no background components takes part once a page in it asks for work:
 mounts the component itself (`joinPool`), and where the tasks package is not installed that
 mounts nothing, and the work waits on the queue for the person's other machines.
 Which queues it serves is kept in the account's tool storage for this package
-(`account.toolStorage['tasks-next']`, a document Patchwork's frame makes the first time it is
+(`account.toolStorage['tasks']`, a document Patchwork's frame makes the first time it is
 needed). Its root is the list: each served queue is a key of its own, the queue's url, holding
 `true`; and `own` names one's own queue, which is served too. With nothing to make before writing,
 changes made at once on devices that have not synced all keep: two joins both stand. `servedOf`,
@@ -585,11 +585,11 @@ it. What none of them shows yet is said at the end of Tests and probes.
 ## Using it from another package
 
 A package never imports this one and carries no copy of its files: it asks the plugin registry
-for the library `tasks-next` (type `patchwork:library`; `TASKS_LIBRARY` in `src/ids.ts`). Its
+for the library `tasks` (type `patchwork:library`; `TASKS_LIBRARY` in `src/ids.ts`). Its
 module, `src/client.js`, is everything `src/task-client.js`, `src/task-rules.js`,
 `src/task-advice.js`, `src/messages.js`, `src/task-runs.js` and `src/progress.js` export, and
 `poolIdHere()`. The lookup is in the realm's own registry and crosses no network. It is not pinned: it
-gives whichever package registered `tasks-next`, in the version installed where the code runs.
+gives whichever package registered `tasks`, in the version installed where the code runs.
 
 A tool in a page gets the module as it mounts and keeps it until it closes. Where the tasks
 package is not installed in this browser, it says so in one sentence of its own and does nothing
@@ -597,9 +597,9 @@ else until `loadWhenReady` resolves, when the package arrives:
 
 ```js
 const libraries = getRegistry('patchwork:library');
-if (!libraries.has('tasks-next')) element.textContent = 'This needs the Tasks package, which is not installed here.';
+if (!libraries.has('tasks')) element.textContent = 'This needs the Tasks package, which is not installed here.';
 let open = true;
-libraries.loadWhenReady('tasks-next').then(({ module: tasks }) => open && showFetch(tasks)); // tasks.doWork(element.repo, …)
+libraries.loadWhenReady('tasks').then(({ module: tasks }) => open && showFetch(tasks)); // tasks.doWork(element.repo, …)
 return () => (open = false);
 ```
 
@@ -609,7 +609,7 @@ the pool that runs the code. Nothing is added to `ctx`:
 
 ```js
 export default async (input, ctx) => {
-  const { module: tasks } = await getRegistry('patchwork:library').loadWhenReady('tasks-next');
+  const { module: tasks } = await getRegistry('patchwork:library').loadWhenReady('tasks');
   return fetchTiles((await tasks.findWhenThere(ctx.repo, input.area)).doc());
 };
 ```

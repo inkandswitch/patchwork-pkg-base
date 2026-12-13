@@ -163,7 +163,7 @@ afterEach(() => {
 async function page(served: Record<string, unknown> | null) {
   const { startPoolHost, watchPoolHost } = await import('./pool-host');
   const docs: Record<string, unknown> = {
-    [ACCOUNT]: served ? { toolStorage: { 'tasks-next': STORAGE } } : {},
+    [ACCOUNT]: served ? { toolStorage: { 'tasks': STORAGE } } : {},
     ...(served ? { [STORAGE]: served } : {}),
   };
   const { repo, change } = standInRepo(docs);
@@ -204,7 +204,7 @@ describe("a page's pool host, by what the storage lists", () => {
     const p = await page(null);
     expect(p.last().state).toBe('serves nothing');
     p.change(STORAGE, { [QUEUE]: true });
-    p.change(ACCOUNT, { toolStorage: { 'tasks-next': STORAGE } });
+    p.change(ACCOUNT, { toolStorage: { 'tasks': STORAGE } });
     await settle();
     expect(locks.asked).toBe(1);
     expect(StandInWorker.made).toHaveLength(1);
@@ -512,7 +512,7 @@ describe('a hidden page, and a newer build heard', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     try {
       const { startPoolHost, watchPoolHost } = await import('./pool-host');
-      const { repo } = standInRepo({ [ACCOUNT]: { toolStorage: { 'tasks-next': STORAGE } }, [STORAGE]: { [QUEUE]: true } });
+      const { repo } = standInRepo({ [ACCOUNT]: { toolStorage: { 'tasks': STORAGE } }, [STORAGE]: { [QUEUE]: true } });
       const seen: PoolHostStatus[] = [];
       const unwatch = watchPoolHost((status) => seen.push(status));
       const release = startPoolHost(repo);
@@ -669,7 +669,7 @@ describe('a hidden page, and a newer build heard', () => {
     try {
       const gone = locks.other(`patchwork-tasks-wants-${NEWER.build}`);
       const { startPoolHost, watchPoolHost } = await import('./pool-host');
-      const { repo } = standInRepo({ [ACCOUNT]: { toolStorage: { 'tasks-next': STORAGE } }, [STORAGE]: { [QUEUE]: true } });
+      const { repo } = standInRepo({ [ACCOUNT]: { toolStorage: { 'tasks': STORAGE } }, [STORAGE]: { [QUEUE]: true } });
       const seen: PoolHostStatus[] = [];
       const unwatch = watchPoolHost((status) => seen.push(status));
       const release = startPoolHost(repo);
@@ -730,7 +730,7 @@ describe('a hidden page, and a newer build heard', () => {
 });
 
 describe('the pipe', () => {
-  const SERVED = { [ACCOUNT]: { toolStorage: { 'tasks-next': STORAGE } }, [STORAGE]: { [QUEUE]: true } };
+  const SERVED = { [ACCOUNT]: { toolStorage: { 'tasks': STORAGE } }, [STORAGE]: { [QUEUE]: true } };
 
   it("joins the site's Repo to the pool's worker as it starts, and to each run worker it says, until that one ends or the pool does", async () => {
     const { startPoolHost } = await import('./pool-host');

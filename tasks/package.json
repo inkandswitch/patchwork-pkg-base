@@ -1,7 +1,7 @@
 {
-  "name": "@patchwork/tasks-next",
+  "name": "@patchwork/tasks",
   "version": "0.1.0",
-  "description": "Task queues and the pools that serve them: the experimental line of the task framework",
+  "description": "Task queues and the pools that serve them",
   "type": "module",
   "main": "src/index.ts",
   "exports": {

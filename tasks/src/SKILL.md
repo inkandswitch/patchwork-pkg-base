@@ -1,6 +1,6 @@
 ---
 name: running-tasks
-description: How to have work done as a task with the Tasks package (tasks-next) - sending one yourself with task_run, asking from a tool with doWork, and writing the task's code (a data: URL or a module in a package). Read before making anything that runs in the background, outlives its page, or needs another machine.
+description: How to have work done as a task with the Tasks package - sending one yourself with task_run, asking from a tool with doWork, and writing the task's code (a data: URL or a module in a package). Read before making anything that runs in the background, outlives its page, or needs another machine.
 ---
 
 # Running work as a task
@@ -52,12 +52,12 @@ A tool asks by calling the client. Its task's code (`importUrl`) is either:
   files, or is something you will want to read and fix later.
 
 **Do not:**
-- create a `task-queue-next` document, or write into a queue's or a task's
+- create a `task-queue` document, or write into a queue's or a task's
   document. Only the client writes them.
 - import the Tasks package's files, or copy them into your package. The client
   comes from the plugin registry (below).
-- use the older task system the site also ships (`@patchwork/tasks`,
-  `@awarth/tasklib`, ids without `next`). Everything here is `tasks-next`.
+- use the older task library `@awarth/tasklib`. Everything here is the
+  library `tasks`.
 - make up a queue url, or make a queue. The person already has their own queue,
   and `task_run` and `doWork` find it.
 - type into the queue browser's "New task" form. That form is for people; use
@@ -65,15 +65,15 @@ A tool asks by calling the client. Its task's code (`importUrl`) is either:
 
 ## Getting the client
 
-The client is the plugin-registry library `tasks-next`. Get it in `tool.js`,
+The client is the plugin-registry library `tasks`. Get it in `tool.js`,
 inside the render function, never in `index.js` (the entry module may not import
 anything by bare name):
 
     import { getRegistry } from "@inkandswitch/patchwork-plugins"
 
     const libraries = getRegistry("patchwork:library")
-    if (!libraries.has("tasks-next")) element.textContent = "This needs the Tasks package, which is not installed here."
-    libraries.loadWhenReady("tasks-next").then(({ module: tasks }) => { /* use tasks */ })
+    if (!libraries.has("tasks")) element.textContent = "This needs the Tasks package, which is not installed here."
+    libraries.loadWhenReady("tasks").then(({ module: tasks }) => { /* use tasks */ })
 
 `loadWhenReady` resolves when the package arrives, so a tool opened before Tasks
 was installed starts working once it is installed. Say plainly when it is missing.
@@ -142,7 +142,7 @@ A complete tool, in plain JavaScript:
         }).catch(() => {})   // the outcome arrives through watchWork too
       }
 
-      getRegistry("patchwork:library").loadWhenReady("tasks-next").then(({ module }) => {
+      getRegistry("patchwork:library").loadWhenReady("tasks").then(({ module }) => {
         if (!open) return
         tasks = module
         stopFollowing = tasks.watchWork(repo, key, (v) => { view = v; render() })

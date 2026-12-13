@@ -125,7 +125,7 @@ export function inSamePackage(fromUrl, path) {
 // leave it alone. A queue or a task copied into a draft is one no pool reads.
 
 /** The datatype of a task's document, as `ask` makes it. */
-export const TASK_DATATYPE_ID = 'task-next';
+export const TASK_DATATYPE_ID = 'task';
 
 /**
  * Writes `draftContent: false` into a document's `@patchwork`, unless it is
@@ -690,10 +690,10 @@ export function served(repo, queueUrl, onChange, options = {}) {
 // write-up "Concurrent First Creation"); nothing here repairs it.
 
 /** The tool id the task system's storage is kept under on an account (`account.toolStorage[TASKS_STORAGE_ID]`). */
-export const TASKS_STORAGE_ID = 'tasks-next';
+export const TASKS_STORAGE_ID = 'tasks';
 
 /** The datatype of a queue made by the tasks package (and by `ownQueue`). */
-export const QUEUE_DATATYPE_ID = 'task-queue-next';
+export const QUEUE_DATATYPE_ID = 'task-queue';
 
 /** The title of a queue of one's own: it is only ever shown to its owner. */
 export const OWN_QUEUE_TITLE = 'My tasks';
@@ -1241,7 +1241,7 @@ async function ownQueueHere(repo) {
 }
 
 /** The id of the tasks package's background component, which puts a page in its browser's pool. */
-export const POOL_COMPONENT_ID = 'task-pool-next';
+export const POOL_COMPONENT_ID = 'task-pool';
 
 /**
  * Puts this page in its browser's pool if nothing has: unless the page has a

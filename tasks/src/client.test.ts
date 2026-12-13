@@ -49,7 +49,7 @@ describe('the task client as a library', () => {
   });
 
   it("is in the package's entry as plain data and a load() that gives that module", async () => {
-    const entry = plugins.find((plugin) => plugin.type === 'patchwork:library' && plugin.id === 'tasks-next');
+    const entry = plugins.find((plugin) => plugin.type === 'patchwork:library' && plugin.id === 'tasks');
     expect(entry).toBe(TASKS_LIBRARY);
     const { load, ...data } = entry as typeof TASKS_LIBRARY;
     expect(JSON.parse(JSON.stringify(data))).toEqual(data);
@@ -64,14 +64,14 @@ describe('the task client as a library', () => {
     const getRegistry = (type: string) => registries.get(type) ?? registries.set(type, new PluginRegistry()).get(type)!;
     const agree = mirror(getRegistry, async (importUrl) => ({ from: importUrl }), [TASKS_LIBRARY]);
     const lookup = async () => {
-      const plugin = await getRegistry('patchwork:library').loadWhenReady('tasks-next');
+      const plugin = await getRegistry('patchwork:library').loadWhenReady('tasks');
       return { importUrl: plugin.importUrl, ownBuild: plugin.module === client, from: plugin.module.from };
     };
 
     agree([]);
     expect(await lookup()).toEqual({ importUrl: undefined, ownBuild: true, from: undefined });
 
-    const installedOne = { type: 'patchwork:library', id: 'tasks-next', name: 'Tasks client (experimental)', importUrl: installed };
+    const installedOne = { type: 'patchwork:library', id: 'tasks', name: 'Tasks client (experimental)', importUrl: installed };
     agree([installedOne]);
     expect(await lookup()).toEqual({ importUrl: installed, ownBuild: false, from: installed });
 
@@ -88,7 +88,7 @@ describe('the task client as a library', () => {
   it("in a Node run thread's registry as it is made, with nothing installed: the pool's own build", async () => {
     const agree = await pluginMirror([TASKS_LIBRARY]);
     agree({ snapshot: [] });
-    const plugin = await threadRegistry('patchwork:library').loadWhenReady('tasks-next');
+    const plugin = await threadRegistry('patchwork:library').loadWhenReady('tasks');
     expect(plugin.module).toBe(client);
     expect(plugin.importUrl).toBeUndefined();
   });
@@ -150,20 +150,20 @@ const PACKAGE = parseAutomergeUrl(generateAutomergeUrl()).documentId;
 /** A made-up package, at heads `n`. */
 const urlAt = (n: number) => stringifyAutomergeUrl({ documentId: PACKAGE, heads: encodeHeads([n.toString(16).padStart(64, '0')]) });
 /** The task client as an installed package registers it, and some other plugin. */
-const library = (importUrl: string): Description => ({ type: 'patchwork:library', id: 'tasks-next', name: 'Tasks client', importUrl });
+const library = (importUrl: string): Description => ({ type: 'patchwork:library', id: 'tasks', name: 'Tasks client', importUrl });
 const other = (id: string, importUrl: string): Description => ({ type: 'patchwork:tool', id, name: id, importUrl });
 
 describe("a pool's registry, with its own library", () => {
-  /** A realm's registries, and every registration of `tasks-next`, in order, by where it came from. */
+  /** A realm's registries, and every registration of `tasks`, in order, by where it came from. */
   function realm() {
     const registries = new Map<string, PluginRegistry<any>>();
     const getRegistry = (type: string) => registries.get(type) ?? registries.set(type, new PluginRegistry()).get(type)!;
     const registered: string[] = [];
     // 'registered' is the registry's own event, not in its typings
-    (getRegistry('patchwork:library') as any).on('registered', (plugin: any) => plugin.id === 'tasks-next' && registered.push(plugin.importUrl ?? 'own'));
+    (getRegistry('patchwork:library') as any).on('registered', (plugin: any) => plugin.id === 'tasks' && registered.push(plugin.importUrl ?? 'own'));
     const agree = mirror(getRegistry, async (importUrl) => ({ from: importUrl }), [TASKS_LIBRARY]);
     const lookup = async () => {
-      const plugin = await getRegistry('patchwork:library').loadWhenReady('tasks-next');
+      const plugin = await getRegistry('patchwork:library').loadWhenReady('tasks');
       return plugin.module === client ? 'own' : plugin.module.from;
     };
     return { getRegistry, registered, agree, lookup };
@@ -188,7 +188,7 @@ describe("a pool's registry, with its own library", () => {
     agree([other('a', urlAt(2)), other('b', urlAt(3))]);
     agree([]);
     expect(registered).toEqual(['own']);
-    expect(getRegistry('patchwork:library').get('tasks-next')?.module).toBe(client);
+    expect(getRegistry('patchwork:library').get('tasks')?.module).toBe(client);
   });
 
   it('an installed one updated to new heads replaces the earlier installed one, with nothing of the pool’s own between', async () => {
@@ -206,12 +206,12 @@ describe("a pool's registry, with its own library", () => {
 
   it('the same id under another type does not stand in for the library', async () => {
     const { agree, lookup } = realm();
-    agree([other('tasks-next', urlAt(5))]);
+    agree([other('tasks', urlAt(5))]);
     expect(await lookup()).toBe('own');
   });
 });
 
-describe("a Node run thread's registry, with a package on disk that registers tasks-next", () => {
+describe("a Node run thread's registry, with a package on disk that registers tasks", () => {
   const dir = mkdtempSync(join(tmpdir(), 'tasks-client-test-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -219,16 +219,16 @@ describe("a Node run thread's registry, with a package on disk that registers ta
     const installed = urlAt(7);
     mkdirSync(join(dir, 'dist'), { recursive: true });
     const entry = join(dir, 'dist', 'index.js');
-    writeFileSync(entry, `export const plugins = [{ type: 'patchwork:library', id: 'tasks-next', name: 'Tasks client', load: async () => ({ from: 'disk' }) }];\n`);
+    writeFileSync(entry, `export const plugins = [{ type: 'patchwork:library', id: 'tasks', name: 'Tasks client', load: async () => ({ from: 'disk' }) }];\n`);
     const agree = await pluginMirror([TASKS_LIBRARY]);
-    const lookup = async () => (await threadRegistry('patchwork:library').loadWhenReady('tasks-next')).module;
+    const lookup = async () => (await threadRegistry('patchwork:library').loadWhenReady('tasks')).module;
 
     agree({ snapshot: [] });
     expect(await lookup()).toBe(client);
 
     agree({ snapshot: [library(installed)], packages: { [installed]: entry } });
     expect(await lookup()).toEqual({ from: 'disk' });
-    expect(threadRegistry('patchwork:library').get('tasks-next')?.importUrl).toBe(installed);
+    expect(threadRegistry('patchwork:library').get('tasks')?.importUrl).toBe(installed);
 
     agree({ snapshot: [] });
     expect(await lookup()).toBe(client);
@@ -242,7 +242,7 @@ describe("a browser run worker's registry, as it is made (pluginMirror in webwor
       importShim: (name: string) =>
         name === '@inkandswitch/patchwork-plugins' ? Promise.resolve(registryModule) : name === '@inkandswitch/patchwork-filesystem' ? filesystem() : Promise.reject(new Error(`no ${name}`)),
     });
-  const forget = () => void threadRegistry('patchwork:library').remove('tasks-next');
+  const forget = () => void threadRegistry('patchwork:library').remove('tasks');
   beforeEach(forget);
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -253,13 +253,13 @@ describe("a browser run worker's registry, as it is made (pluginMirror in webwor
     importMapWith(async () => ({ importPluginFromFolderDocUrl: async () => ({ from: 'installed' }) }));
     const agree = await browserPluginMirror([TASKS_LIBRARY]);
     agree({ snapshot: [] });
-    expect((await threadRegistry('patchwork:library').loadWhenReady('tasks-next')).module).toBe(client);
+    expect((await threadRegistry('patchwork:library').loadWhenReady('tasks')).module).toBe(client);
   });
 
   it("where the filesystem module cannot be had (it is needed only to load an installed package), still gives the pool's own build", async () => {
     importMapWith(() => Promise.reject(new Error('offline, not kept')));
     const agree = await browserPluginMirror([TASKS_LIBRARY]);
     agree({ snapshot: [] });
-    expect((await threadRegistry('patchwork:library').loadWhenReady('tasks-next')).module).toBe(client);
+    expect((await threadRegistry('patchwork:library').loadWhenReady('tasks')).module).toBe(client);
   });
 });

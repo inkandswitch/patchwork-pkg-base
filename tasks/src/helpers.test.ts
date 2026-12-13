@@ -22,8 +22,8 @@ const STORAGE = 'automerge:2mv3rTpAcL5aUfYiQqb1RnQkQi3P';
 
 describe("where an account's task storage is", () => {
   it("is the account's toolStorage entry under the task system's own tool id", () => {
-    expect(TASKS_STORAGE_ID).toBe('tasks-next');
-    expect(QUEUE_DATATYPE_ID).toBe('task-queue-next');
+    expect(TASKS_STORAGE_ID).toBe('tasks');
+    expect(QUEUE_DATATYPE_ID).toBe('task-queue');
     expect(storageUrlOf({ toolStorage: { [TASKS_STORAGE_ID]: STORAGE, other: 'automerge:x' } })).toBe(STORAGE);
   });
 
