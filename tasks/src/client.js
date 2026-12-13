@@ -1,6 +1,6 @@
 // The task system as one module: the asker's client, the rules it applies,
 // the helpers for a run kept in a document of its own, and how a task's
-// progress is read. It is what the library `tasks-next` gives (TASKS_LIBRARY
+// progress is read. It is what the library `tasks` gives (TASKS_LIBRARY
 // in ids.ts), in a page and in every pool, and what dist-node/task-client.mjs
 // is for a Node program that is not a pool. The types that more than one of
 // them names are the same types, named here once.

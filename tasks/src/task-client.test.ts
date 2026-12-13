@@ -2460,7 +2460,7 @@ describe('doWork', () => {
     g.document = {
       body: { append: () => appended.push('body') },
       querySelector: (selector: string) =>
-        selector === 'patchwork-view[component="task-pool-next"]' ? (views.find((view) => view.connected) ?? null) : selector.includes('patchwork-tool-storage-provider') ? provider : null,
+        selector === 'patchwork-view[component="task-pool"]' ? (views.find((view) => view.connected) ?? null) : selector.includes('patchwork-tool-storage-provider') ? provider : null,
       createElement: (tag: string) => {
         const view = { tag, attributes: {} as Record<string, string>, style: {} as Record<string, string>, connected: true, setAttribute(name: string, value: string) { this.attributes[name] = value; } };
         views.push(view);
@@ -2474,7 +2474,7 @@ describe('doWork', () => {
       doing(repo, { key: 'two' });
       await until(() => !!entryOf(queue!, 'one') && !!entryOf(queue!, 'two'));
       expect(appended).toHaveLength(1);
-      expect(appended[0]).toMatchObject({ tag: 'patchwork-view', attributes: { component: 'task-pool-next' }, style: { display: 'contents' } });
+      expect(appended[0]).toMatchObject({ tag: 'patchwork-view', attributes: { component: 'task-pool' }, style: { display: 'contents' } });
       doing(repo, { key: 'three' });
       await until(() => !!entryOf(queue!, 'three'));
       expect(appended).toHaveLength(1);
@@ -3573,7 +3573,7 @@ describe('two askings at once on one page', () => {
     browser.document = {
       body: { append: () => appended.push('body') },
       querySelector: (selector: string) =>
-        selector === 'patchwork-view[component="task-pool-next"]' ? (views.find((view) => view.connected) ?? null) : selector.includes('patchwork-tool-storage-provider') ? provider : null,
+        selector === 'patchwork-view[component="task-pool"]' ? (views.find((view) => view.connected) ?? null) : selector.includes('patchwork-tool-storage-provider') ? provider : null,
       createElement: (tag: string) => {
         const view = { tag, attributes: {} as Record<string, string>, style: {} as Record<string, string>, connected: true, setAttribute(name: string, value: string) { this.attributes[name] = value; } };
         views.push(view);

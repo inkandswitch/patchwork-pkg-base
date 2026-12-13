@@ -684,13 +684,13 @@ describe("a run worker's own library", () => {
     const asks = {
       default: async () => {
         events.push('ran');
-        const plugin = await getRegistry('patchwork:library').loadWhenReady('tasks-next');
+        const plugin = await getRegistry('patchwork:library').loadWhenReady('tasks');
         return plugin.module === client ? 'own' : plugin.module.from;
       },
     };
     Object.defineProperty(modules, 'asks', { enumerable: true, get: () => (events.push('imported'), asks) });
     const installed = stringifyAutomergeUrl({ documentId: parseAutomergeUrl(generateAutomergeUrl()).documentId, heads: encodeHeads(['c'.repeat(64)]) });
-    const described = { type: 'patchwork:library', id: 'tasks-next', name: 'Tasks client', importUrl: installed };
+    const described = { type: 'patchwork:library', id: 'tasks', name: 'Tasks client', importUrl: installed };
     const tell = start();
     /** How the `n`th job ended. */
     const ended = async (n: number) => {
@@ -702,7 +702,7 @@ describe("a run worker's own library", () => {
     tell({ type: 'job', job: job('asks'), task: null });
     expect(await ended(1)).toEqual({ type: 'done', result: 'own' });
     expect([...new Set(events)]).toEqual(['agreed 0', 'imported', 'ran', 'done']);
-    expect(ownGiven.map(({ type, id }) => `${type} ${id}`)).toEqual(['patchwork:library tasks-next']);
+    expect(ownGiven.map(({ type, id }) => `${type} ${id}`)).toEqual(['patchwork:library tasks']);
 
     tell({ type: 'plugins', plugins: { snapshot: [described] } });
     tell({ type: 'job', job: job('asks'), task: null });

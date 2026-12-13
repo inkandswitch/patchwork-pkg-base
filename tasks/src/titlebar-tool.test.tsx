@@ -16,7 +16,7 @@ const STORAGE = 'automerge:3WewSgnLmFK4FjUXUCzPa939hyNe';
 const ACCOUNT = 'automerge:tuasnaJMthhBUKLv9unCJSvTFrC';
 
 const docs: Record<string, unknown> = {
-  [ACCOUNT]: { toolStorage: { 'tasks-next': STORAGE } },
+  [ACCOUNT]: { toolStorage: { 'tasks': STORAGE } },
   [STORAGE]: { [QUEUE]: true, own: QUEUE },
   [QUEUE]: {
     title: 'My tasks',
@@ -274,7 +274,7 @@ describe('the popover', () => {
     const dispose = TaskTray(element, {} as any);
 
     open(element)!.querySelector<HTMLButtonElement>('.tq-overview-row')!.click();
-    expect(opened).toEqual([{ url: QUEUE, toolId: 'task-queue-next-browser' }]);
+    expect(opened).toEqual([{ url: QUEUE, toolId: 'task-queue-browser' }]);
     expect(document.querySelector('.tq-popover')).toBeNull();
 
     open(element);

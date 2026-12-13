@@ -68,7 +68,7 @@ export const plugins: Plugin<any>[] = [
     id: 'running-tasks',
     name: 'Running work as a task',
     description:
-      'How to have work done as a task with the Tasks package (tasks-next): send one yourself with task_run (inline code, no files), have a tool ask with doWork / watchWork / stopWork from the "tasks-next" library, and write the code of a task. Read before making anything that runs in the background, outlives its page, or needs another machine.',
+      'How to have work done as a task with the Tasks package: send one yourself with task_run (inline code, no files), have a tool ask with doWork / watchWork / stopWork from the "tasks" library, and write the code of a task. Read before making anything that runs in the background, outlives its page, or needs another machine.',
     load: async () => ({ documentation: (await import('./SKILL.md?raw')).default }),
   },
   {
