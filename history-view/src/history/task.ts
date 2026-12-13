@@ -1,6 +1,7 @@
-import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
-// TODO: relative imports aren't working correctly when the task runs in the shared worker
-// import { getStrategyKey, DEFAULT_TIME_WINDOW } from "./utils";
+import type { AutomergeUrl, Repo } from "@automerge/automerge-repo/slim";
+// This module is built on its own (dist/task.js) and imports nothing else of
+// this package, so a pool's run worker loads only it; that is why the few
+// constants it shares with ../utils and ../types are copied here.
 import { Automerge } from "@automerge/automerge-repo/slim";
 import type { HasPatchworkMetadata } from "@inkandswitch/patchwork-filesystem";
 import type {
@@ -16,7 +17,6 @@ import { ChangeMetadata } from "@automerge/automerge/slim";
 // group boundaries, so this value can stay short.
 const THROTTLE_MS = 2 * 1000;
 
-// TODO: relative imports aren't working correctly when the task runs in the shared worker
 // Keep this in sync with `HISTORY_DOC_VERSION` in ../types.ts
 const HISTORY_DOC_VERSION = 8;
 
@@ -36,11 +36,17 @@ interface WorkingChange {
  * Background task that computes history groupings for a source document.
  * Gets-or-creates the history groupings document, applies the time-window
  * strategy, and writes the aggregated items back into the history doc.
+ *
+ * A task of the Tasks package (`tasks`): `ctx.repo` is the run worker's
+ * Repo there, or the page's when the hook runs it in the page because Tasks
+ * is not installed. It returns nothing; what it computes is in the history
+ * doc.
  */
-export default async function (source: AutomergeUrl) {
-  // `repo` is the worker-global declared by @inkandswitch/patchwork-providers
-  // as `Repo | undefined`; bail if it hasn't been set up yet.
-  if (!repo) return;
+export default async function (
+  source: AutomergeUrl,
+  ctx: { repo: Repo }
+): Promise<void> {
+  const { repo } = ctx;
   const now = Date.now();
   const sourceDocHandle = await repo.find<HasPatchworkMetadata>(source);
   const sourceDoc = sourceDocHandle.doc();
@@ -268,8 +274,7 @@ function changeMetadataToWorkingChanges(
 // ============================================================================
 
 // The constants and `getStrategyKey` below are duplicated from `./utils.ts`
-// because relative imports don't resolve correctly when this module is
-// dynamically loaded inside the shared-worker task runner. Keep in sync.
+// so that this module stays self-contained (see the top). Keep in sync.
 export const DEFAULT_TIME_WINDOW = 15 * 60 * 1000; // 15 minutes
 
 /**
