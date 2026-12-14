@@ -85,8 +85,6 @@ export default function Item(props: {
     url: props.url,
     name: props.name,
     source: props.element.toolId!,
-    parentUrl: parentUrl(),
-    index: props.itemIndex ?? 0,
   });
 
   const springLoad = createHoverTimer(SPRING_LOAD_MS, () => {

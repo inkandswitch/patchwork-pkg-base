@@ -114,10 +114,6 @@ export type SideboardDragAndDropItem = {
   type: string;
   name: string;
   source: string;
-  /** the folder holding the dragged docref, and where in it: a doc can be
-   * linked from several folders, and a move takes only this one link */
-  parentUrl: AutomergeUrl;
-  index: number;
 };
 
 // Plain Map — not reactive. aria-checked is updated via DOM manipulation
