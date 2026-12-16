@@ -1,6 +1,6 @@
 {
   "name": "@patchwork/patternwitch",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "description": "PatternWitch — a pixel painter for Patchwork",
   "type": "module",
   "main": "patternwitch.js",

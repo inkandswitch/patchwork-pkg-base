@@ -3,7 +3,11 @@ import {
   MAX_SIZE,
   MIN_COLORS,
   MAX_COLORS,
+  ICON_SIZE,
   makePixels,
+  iconOf,
+  setIconCell,
+  shiftIcons,
 } from "./datatype.js";
 
 // ============================================================================
@@ -92,6 +96,10 @@ const STYLES = `
   opacity: .4;
   cursor: default;
 }
+.patternwitch .zoom-level {
+  min-width: 56px;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Palette strip */
 .patternwitch .palette {
@@ -117,20 +125,37 @@ const STYLES = `
   border-color: var(--pw-fg);
   box-shadow: 0 0 0 2px var(--pw-bg), 0 0 0 4px var(--pw-accent);
 }
+/* An icon pot shows its icon, square so the corners aren't cut off. */
+.patternwitch .swatch[data-icon] {
+  border-radius: var(--studio-radius-sm, 6px);
+  image-rendering: pixelated;
+}
 
-/* Canvas stage */
+/* Canvas stage: a fixed frame around a viewport that scrolls once the
+   drawing is zoomed past it. */
 .patternwitch .stage {
   flex: 1;
+  min-height: 0;
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 28px;
   overflow: hidden;
   background:
     repeating-conic-gradient(var(--pw-panel) 0% 25%, transparent 0% 50%)
     0 0 / 20px 20px;
 }
+.patternwitch .viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: flex;
+}
+/* margin: auto centres the drawing while it fits and, unlike centring on the
+   flex container, leaves every edge reachable by scrolling once it doesn't. */
+.patternwitch .canvas-pad {
+  flex: none;
+  margin: auto;
+  padding: 28px;
+}
+.patternwitch .viewport[data-panning] { cursor: grabbing; }
 .patternwitch .canvas-wrap {
   position: relative;
   box-shadow: var(--pw-shadow);
@@ -174,6 +199,10 @@ const STYLES = `
   position: absolute;
   left: 14px;
   bottom: 8px;
+  padding: 2px 6px;
+  border-radius: var(--studio-radius-sm, 6px);
+  background: var(--pw-bg);
+  pointer-events: none;
   font-size: 11px;
   letter-spacing: .04em;
   color: var(--pw-muted);
@@ -244,6 +273,46 @@ const STYLES = `
   font-size: 13px;
   color: var(--pw-muted);
 }
+.patternwitch .palette-row .btn img {
+  width: 20px;
+  height: 20px;
+  display: block;
+  image-rendering: pixelated;
+}
+.patternwitch .icon-editor {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--studio-space-sm, 12px);
+  padding: var(--studio-space-xs, 8px);
+  border: 1px solid var(--pw-border);
+  border-radius: var(--studio-radius-sm, 6px);
+  background: var(--pw-panel);
+}
+.patternwitch .icon-grid {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(${ICON_SIZE}, 20px);
+  gap: 1px;
+  background: var(--pw-border);
+  border: 1px solid var(--pw-border);
+  touch-action: none;
+  cursor: crosshair;
+}
+.patternwitch .icon-cell {
+  width: 20px;
+  height: 20px;
+  background: var(--icon-bg);
+}
+.patternwitch .icon-cell[data-on] { background: var(--icon-fg); }
+.patternwitch .icon-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--studio-space-xs, 8px);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--pw-muted);
+}
 .patternwitch .add-color { margin-top: var(--studio-space-xs, 8px); }
 .patternwitch .size-row {
   display: flex;
@@ -287,6 +356,9 @@ const ICONS = {
   plus: `<path d="M12 5v14"/><path d="M5 12h14"/>`,
   x: `<path d="M18 6 6 18"/><path d="M6 6l12 12"/>`,
   grid: `<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>`,
+  zoomIn: `<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/>`,
+  zoomOut: `<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>`,
+  shapes: `<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>`,
 };
 
 function icon(name) {
@@ -330,7 +402,13 @@ export default function PatternWitchTool(handle, element) {
   let activeColor = 0;
   let activeTool = "draw"; // "draw" | "fill"
   let showSettings = false;
+  let iconEditing = null; // pot whose icon editor is open in settings
+  let zoom = 1; // 1 fits the whole drawing in the stage; per viewer, not in the doc
+  let scale = 1; // canvas pixels per cell: ICON_SIZE while icons are showing
+  let tiles = []; // per pot: a small canvas of its icon, or null for a flat colour
   const HISTORY_MAX = 200;
+  const MAX_CELL = 64; // screen px per cell at full zoom
+  const ZOOM_STEP = 1.5;
 
   // ---- helpers ----
   const getDoc = () => handle.doc();
@@ -472,14 +550,23 @@ export default function PatternWitchTool(handle, element) {
         <button class="btn" data-act="clear" data-danger title="Clear all">${icon("trash")}</button>
       </div>
       <div class="spacer"></div>
+      <div class="tool-group">
+        <button class="btn" data-act="zoom-out" title="Zoom out (−)">${icon("zoomOut")}</button>
+        <button class="btn zoom-level" data-act="zoom-fit" title="Fit to window"></button>
+        <button class="btn" data-act="zoom-in" title="Zoom in (+)">${icon("zoomIn")}</button>
+      </div>
       <button class="btn" data-act="settings" title="Settings">${icon("cog")}</button>
     </div>
     <div class="palette"></div>
     <div class="stage">
-      <div class="canvas-wrap">
-        <canvas></canvas>
-        <div class="grid-overlay"></div>
-        <div class="grip" title="Drag to resize canvas"></div>
+      <div class="viewport">
+        <div class="canvas-pad">
+          <div class="canvas-wrap">
+            <canvas></canvas>
+            <div class="grid-overlay"></div>
+            <div class="grip" title="Drag to resize canvas"></div>
+          </div>
+        </div>
       </div>
       <div class="caption"></div>
     </div>
@@ -489,6 +576,7 @@ export default function PatternWitchTool(handle, element) {
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   const stage = root.querySelector(".stage");
+  const viewport = root.querySelector(".viewport");
   const gridOverlay = root.querySelector(".grid-overlay");
   const paletteEl = root.querySelector(".palette");
   const captionEl = root.querySelector(".caption");
@@ -498,18 +586,45 @@ export default function PatternWitchTool(handle, element) {
   // ============================================================
   // Rendering
   // ============================================================
+  // One small canvas per icon pot: the icon in the pot's colour on colour 0.
+  function makeTiles(doc) {
+    return doc.palette.map((hex, pot) => {
+      const rows = iconOf(doc, pot);
+      if (!rows) return null;
+      const tile = document.createElement("canvas");
+      tile.width = tile.height = ICON_SIZE;
+      const t = tile.getContext("2d");
+      t.fillStyle = doc.palette[0];
+      t.fillRect(0, 0, ICON_SIZE, ICON_SIZE);
+      t.fillStyle = hex;
+      for (let y = 0; y < ICON_SIZE; y++)
+        for (let x = 0; x < ICON_SIZE; x++)
+          if (rows[y]?.[x]) t.fillRect(x, y, 1, 1);
+      return tile;
+    });
+  }
+
+  // A cell is `scale` canvas pixels square. While icons are showing, an icon
+  // pot's cells get its icon; otherwise every cell is its pot's flat colour.
   function paintPixel(x, y, color) {
+    const tile = scale > 1 && tiles[color];
+    if (tile) {
+      ctx.drawImage(tile, x * scale, y * scale);
+      return;
+    }
     const { palette } = getDoc();
     ctx.fillStyle = palette[color] || palette[0];
-    ctx.fillRect(x, y, 1, 1);
+    ctx.fillRect(x * scale, y * scale, scale, scale);
   }
 
   function drawCanvas() {
     const doc = getDoc();
     const { width, height, pixels } = doc;
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+    tiles = makeTiles(doc);
+    layout(); // settles `scale`
+    if (canvas.width !== width * scale || canvas.height !== height * scale) {
+      canvas.width = width * scale;
+      canvas.height = height * scale;
     }
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) paintPixel(x, y, pixels[y][x]);
@@ -519,24 +634,76 @@ export default function PatternWitchTool(handle, element) {
         const [x, y] = k.split(",");
         paintPixel(Number(x), Number(y), color);
       }
-    layout();
   }
 
-  // Fit the canvas display size into the stage, keeping square cells.
-  function layout() {
+  // Screen px per cell when the whole drawing fits in the stage.
+  function fitCell() {
     const { width, height } = getDoc();
     const pad = 56;
     const availW = Math.max(40, stage.clientWidth - pad);
     const availH = Math.max(40, stage.clientHeight - pad);
-    const cell = Math.max(
-      1,
-      Math.floor(Math.min(availW / width, availH / height)),
-    );
+    return Math.max(1, Math.floor(Math.min(availW / width, availH / height)));
+  }
+
+  // Zoom tops out at MAX_CELL px per cell (or at fit, if that's already more).
+  const maxZoom = () => Math.max(1, MAX_CELL / fitCell());
+
+  // Size the canvas on screen for the current zoom, keeping square cells.
+  // Returns true if the canvas needs redrawing, because icons have come into
+  // or gone out of view.
+  function layout() {
+    const { width, height } = getDoc();
+    zoom = clamp(zoom, 1, maxZoom());
+    let cell = Math.max(1, Math.round(fitCell() * zoom));
+    // Icons show once a cell is big enough to hold one. Zoomed in, the cell
+    // is nudged up to a whole number of screen pixels per icon pixel, so the
+    // icons come out with even lines. At fit it is left alone: drawing a
+    // first icon must not make the canvas change size.
+    const hasIcons = tiles.some(Boolean);
+    const showIcons = hasIcons && cell >= ICON_SIZE;
+    if (showIcons && zoom > 1) {
+      const unit = ICON_SIZE / Math.max(1, Math.round(window.devicePixelRatio || 1));
+      cell = Math.ceil(cell / unit) * unit;
+    }
+    const redraw = scale !== (showIcons ? ICON_SIZE : 1);
+    scale = showIcons ? ICON_SIZE : 1;
     canvas.style.width = cell * width + "px";
     canvas.style.height = cell * height + "px";
     gridOverlay.style.backgroundSize = `${cell}px ${cell}px`;
     gridOverlay.toggleAttribute("data-show", cell >= 6);
-    captionEl.textContent = `${width} × ${height} px`;
+    captionEl.textContent =
+      `${width} × ${height} px` +
+      (hasIcons && !showIcons ? " · zoom in to see icons" : "");
+    renderZoom();
+    return redraw;
+  }
+
+  function relayout() {
+    if (layout()) drawCanvas();
+  }
+
+  function renderZoom() {
+    root.querySelector(".zoom-level").textContent = `${Math.round(zoom * 100)}%`;
+    root.querySelector('[data-act="zoom-out"]').disabled = zoom <= 1;
+    root.querySelector('[data-act="zoom-in"]').disabled = zoom >= maxZoom();
+  }
+
+  // Zoom, keeping the point of the drawing under `anchor` (client x/y; the
+  // middle of the view if none) where it is on screen.
+  function setZoom(next, anchor) {
+    next = clamp(next, 1, maxZoom());
+    if (next === zoom) return;
+    const view = viewport.getBoundingClientRect();
+    const ax = anchor ? anchor.x : view.left + viewport.clientWidth / 2;
+    const ay = anchor ? anchor.y : view.top + viewport.clientHeight / 2;
+    const before = canvas.getBoundingClientRect();
+    const fx = (ax - before.left) / before.width;
+    const fy = (ay - before.top) / before.height;
+    zoom = next;
+    relayout();
+    const after = canvas.getBoundingClientRect();
+    viewport.scrollLeft += after.left + fx * after.width - ax;
+    viewport.scrollTop += after.top + fy * after.height - ay;
   }
 
   function renderPalette() {
@@ -547,6 +714,11 @@ export default function PatternWitchTool(handle, element) {
       const b = document.createElement("button");
       b.className = "swatch";
       b.style.background = hex;
+      if (tiles[i]) {
+        b.setAttribute("data-icon", "");
+        b.style.backgroundImage = `url(${tiles[i].toDataURL()})`;
+        b.style.backgroundSize = "cover";
+      }
       b.title = `Colour ${i + 1} (${hex})`;
       if (i === activeColor) b.setAttribute("data-active", "");
       b.addEventListener("click", () => {
@@ -688,8 +860,12 @@ export default function PatternWitchTool(handle, element) {
       else undo();
       return;
     }
-    if (mod || e.altKey || e.shiftKey) return;
-    if (key === "b") setTool("draw");
+    if (mod || e.altKey) return;
+    // + is shift-= on most keyboards, so zoom is read before shift is ruled out
+    if (key === "+" || key === "=") setZoom(zoom * ZOOM_STEP);
+    else if (key === "-" || key === "_") setZoom(zoom / ZOOM_STEP);
+    else if (e.shiftKey) return;
+    else if (key === "b") setTool("draw");
     else if (key === "f") setTool("fill");
     else if (/^[0-9]$/.test(key)) {
       // 1–9 then 0, like the number row: 1 is the first colour, 0 the tenth.
@@ -714,6 +890,70 @@ export default function PatternWitchTool(handle, element) {
   root.querySelector('[data-act="settings"]').addEventListener("click", () => {
     showSettings = true;
     renderModal();
+  });
+  root.querySelector('[data-act="zoom-in"]').addEventListener("click", () => {
+    setZoom(zoom * ZOOM_STEP);
+  });
+  root.querySelector('[data-act="zoom-out"]').addEventListener("click", () => {
+    setZoom(zoom / ZOOM_STEP);
+  });
+  root.querySelector('[data-act="zoom-fit"]').addEventListener("click", () => {
+    setZoom(1);
+  });
+
+  // ⌘/ctrl + wheel zooms about the pointer; a trackpad pinch arrives the same
+  // way. A plain wheel is left alone, to scroll the zoomed drawing.
+  viewport.addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const dy = clamp(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, -100, 100);
+      setZoom(zoom * Math.exp(-dy * 0.005), { x: e.clientX, y: e.clientY });
+    },
+    { passive: false },
+  );
+
+  // Middle mouse drags the zoomed drawing around, wherever in the viewport
+  // it goes down. Caught on the way in, so the canvas doesn't take it for a
+  // brush stroke, nor the grip for a resize.
+  viewport.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 1 || painting) return;
+      e.preventDefault();
+      e.stopPropagation();
+      root.focus({ preventScroll: true });
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startLeft = viewport.scrollLeft;
+      const startTop = viewport.scrollTop;
+      viewport.setPointerCapture(e.pointerId);
+      viewport.toggleAttribute("data-panning", true);
+
+      const onUp = (ev) => {
+        if (viewport.hasPointerCapture(ev.pointerId))
+          viewport.releasePointerCapture(ev.pointerId);
+        viewport.removeEventListener("pointermove", onMove);
+        viewport.removeEventListener("pointerup", onUp);
+        viewport.removeEventListener("pointercancel", onUp);
+        viewport.toggleAttribute("data-panning", false);
+      };
+      const onMove = (ev) => {
+        // let go while another button is still held: there's no pointerup yet
+        if (!(ev.buttons & 4)) return onUp(ev);
+        viewport.scrollLeft = startLeft - (ev.clientX - startX);
+        viewport.scrollTop = startTop - (ev.clientY - startY);
+      };
+      viewport.addEventListener("pointermove", onMove);
+      viewport.addEventListener("pointerup", onUp);
+      viewport.addEventListener("pointercancel", onUp);
+    },
+    true,
+  );
+  // Windows and Linux would start their own autoscroll on a middle press.
+  viewport.addEventListener("mousedown", (e) => {
+    if (e.button === 1) e.preventDefault();
   });
 
   // ============================================================
@@ -754,6 +994,7 @@ export default function PatternWitchTool(handle, element) {
     modalMount.innerHTML = "";
     if (!showSettings) return;
     const doc = getDoc();
+    if (!(iconEditing > 0 && iconEditing < doc.palette.length)) iconEditing = null;
 
     const backdrop = document.createElement("div");
     backdrop.className = "modal-backdrop";
@@ -764,17 +1005,31 @@ export default function PatternWitchTool(handle, element) {
       }
     });
 
+    const iconCells = Array.from({ length: ICON_SIZE * ICON_SIZE }, (_, n) =>
+      `<div class="icon-cell" data-x="${n % ICON_SIZE}" data-y="${Math.floor(n / ICON_SIZE)}"></div>`,
+    ).join("");
+    const iconEditor = `
+      <div class="icon-editor">
+        <div class="icon-grid">${iconCells}</div>
+        <div class="icon-side">
+          <span>Draw an icon. Cells painted with this colour show it once you zoom in.</span>
+          <button class="btn" data-clear-icon>Back to flat colour</button>
+        </div>
+      </div>`;
+
     const paletteRows = doc.palette
       .map(
         (hex, i) => `
       <div class="palette-row" data-i="${i}">
         <input type="color" value="${hex}" />
         <span class="hex">${hex}</span>
+        <button class="btn" data-icon ${i === 0 ? "disabled" : ""}
+          title="${i === 0 ? "Icons are drawn on this colour, so it stays flat" : "Draw an icon for this colour"}"></button>
         <button class="btn" data-remove data-danger title="Remove colour"
           ${doc.palette.length <= MIN_COLORS ? "disabled" : ""}>
           ${icon("x")}
         </button>
-      </div>`,
+      </div>${i === iconEditing ? iconEditor : ""}`,
       )
       .join("");
 
@@ -812,12 +1067,55 @@ export default function PatternWitchTool(handle, element) {
           d.palette[i] = input.value;
         });
       });
+      rowEl.querySelector("[data-icon]").addEventListener("click", () => {
+        iconEditing = iconEditing === i ? null : i;
+        renderModal();
+      });
       rowEl.querySelector("[data-remove]").addEventListener("click", () => {
         if (getDoc().palette.length <= MIN_COLORS) return;
+        iconEditing = null;
         removeColor(i);
         renderModal();
       });
     });
+
+    // Icon editor: press a cell to flip it, drag to carry that on across
+    // others. One cell per change, like paint, so two people's marks merge.
+    const iconGrid = modal.querySelector(".icon-grid");
+    if (iconGrid) {
+      const pot = iconEditing;
+      let drawing = null; // 1 or 0 while a drag is marking or erasing
+      const mark = (e) => {
+        const cell = e.target.closest(".icon-cell");
+        if (!cell) return;
+        const x = Number(cell.dataset.x);
+        const y = Number(cell.dataset.y);
+        handle.change((d) => setIconCell(d, pot, x, y, drawing));
+      };
+      iconGrid.addEventListener("pointerdown", (e) => {
+        const cell = e.target.closest(".icon-cell");
+        if (!cell) return;
+        // a touch is captured by the cell it lands on; let go, so the drag
+        // reaches the cells it moves over
+        if (cell.hasPointerCapture(e.pointerId))
+          cell.releasePointerCapture(e.pointerId);
+        drawing = cell.hasAttribute("data-on") ? 0 : 1;
+        mark(e);
+      });
+      iconGrid.addEventListener("pointermove", (e) => {
+        if (drawing === null) return;
+        if (e.buttons & 1) mark(e);
+        else drawing = null;
+      });
+      const stop = () => (drawing = null);
+      iconGrid.addEventListener("pointerup", stop);
+      iconGrid.addEventListener("pointercancel", stop);
+      modal.querySelector("[data-clear-icon]").addEventListener("click", () => {
+        handle.change((d) => {
+          if (d.icons && pot in d.icons) delete d.icons[pot];
+        });
+      });
+    }
 
     modal.querySelector("[data-add]").addEventListener("click", () => {
       if (getDoc().palette.length >= MAX_COLORS) return;
@@ -838,8 +1136,32 @@ export default function PatternWitchTool(handle, element) {
       renderModal();
     });
 
+    syncIcons(modal, doc);
     backdrop.append(modal);
     modalMount.append(backdrop);
+  }
+
+  // The icon buttons and the open icon editor, brought up to date in place
+  // (an icon being drawn must not be rebuilt under the pointer).
+  function syncIcons(modal, doc) {
+    modal.querySelectorAll(".palette-row").forEach((rowEl, i) => {
+      const btn = rowEl.querySelector("[data-icon]");
+      btn.toggleAttribute("data-active", i === iconEditing);
+      const src = tiles[i] ? tiles[i].toDataURL() : "";
+      if (btn.dataset.src === src) return;
+      btn.dataset.src = src;
+      btn.innerHTML = src ? `<img alt="" src="${src}" />` : icon("shapes");
+    });
+    const editor = modal.querySelector(".icon-editor");
+    if (!editor) return;
+    const rows = doc.icons?.[iconEditing];
+    editor.style.setProperty("--icon-bg", doc.palette[0]);
+    editor.style.setProperty("--icon-fg", doc.palette[iconEditing]);
+    editor.querySelectorAll(".icon-cell").forEach((cell) => {
+      const on = rows?.[cell.dataset.y]?.[cell.dataset.x];
+      cell.toggleAttribute("data-on", Boolean(on));
+    });
+    editor.querySelector("[data-clear-icon]").disabled = !rows;
   }
 
   // Bring the open modal up to date with the doc, in place. Rebuilding it
@@ -859,6 +1181,7 @@ export default function PatternWitchTool(handle, element) {
         input.value = doc.palette[i];
       rowEl.querySelector(".hex").textContent = input.value;
     });
+    syncIcons(modal, doc);
     for (const [dim, size] of [["w", doc.width], ["h", doc.height]]) {
       const input = modal.querySelector(`[data-dim="${dim}"]`);
       // only when the canvas itself changed size: an unapplied edit stays
@@ -874,12 +1197,18 @@ export default function PatternWitchTool(handle, element) {
   }
 
   // Remove a palette colour and remap pixels that referenced it: its own
-  // pixels become colour 0, and higher indices shift down by one.
+  // pixels become colour 0, and higher indices shift down by one. Its icon
+  // goes with it, and the icons of the colours above move down too.
   function removeColorOp(index) {
-    const hex = getDoc().palette[index];
+    const doc = getDoc();
+    const hex = doc.palette[index];
+    const drawn = doc.icons?.[index];
+    const iconRows = drawn ? drawn.map((row) => [...row]) : null; // for undo
     const orphans = new Set(); // "x,y" of pixels that were this colour
     handle.change((d) => {
       d.palette.splice(index, 1);
+      if (d.icons && index in d.icons) delete d.icons[index];
+      shiftIcons(d, index + 1, -1);
       const max = d.palette.length - 1;
       for (let y = 0; y < d.height; y++)
         for (let x = 0; x < d.width; x++) {
@@ -892,16 +1221,22 @@ export default function PatternWitchTool(handle, element) {
           if (d.pixels[y][x] !== v) d.pixels[y][x] = v;
         }
     });
-    return () => insertColorOp(index, hex, orphans);
+    return () => insertColorOp(index, hex, orphans, iconRows);
   }
 
   // Inverse of removeColorOp. Every index at or above `index` shifts back up,
   // including pixels peers painted in the meantime, since those were painted
   // against the shorter palette. Orphans get their colour back if they're
-  // still colour 0; one a peer has repainted keeps the peer's colour.
-  function insertColorOp(index, hex, orphans) {
+  // still colour 0; one a peer has repainted keeps the peer's colour. Icons
+  // move back up, and the colour's own icon returns.
+  function insertColorOp(index, hex, orphans, iconRows) {
     handle.change((d) => {
       d.palette.splice(index, 0, hex);
+      shiftIcons(d, index, 1);
+      if (iconRows) {
+        if (!d.icons) d.icons = {};
+        d.icons[index] = iconRows.map((row) => [...row]);
+      }
       for (let y = 0; y < d.height; y++)
         for (let x = 0; x < d.width; x++) {
           const v = d.pixels[y][x];
@@ -932,7 +1267,7 @@ export default function PatternWitchTool(handle, element) {
   };
   handle.on("change", onChange);
 
-  const ro = new ResizeObserver(() => layout());
+  const ro = new ResizeObserver(() => relayout());
   ro.observe(stage);
 
   return () => {
