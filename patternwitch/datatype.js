@@ -4,7 +4,7 @@
  * @property {number}   height   - number of rows
  * @property {number}   width    - number of columns
  * @property {number[][]} pixels - rows of palette indices
- * @property {string[]} palette  - hex colours, 2..6 entries
+ * @property {string[]} palette  - hex colours, 6+ entries
  */
 
 export const DEFAULT_PALETTE = ["#f4f1de", "#e07a5f", "#3d405b", "#81b29a"];
@@ -12,7 +12,7 @@ export const DEFAULT_SIZE = 50;
 export const MIN_SIZE = 4;
 export const MAX_SIZE = 200;
 export const MIN_COLORS = 2;
-export const MAX_COLORS = 6;
+export const MAX_COLORS = 15;
 
 export function makePixels(width, height, fill = 0) {
   return Array.from({ length: height }, () =>
