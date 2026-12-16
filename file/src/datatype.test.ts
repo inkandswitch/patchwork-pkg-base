@@ -2,7 +2,6 @@ import {describe, expect, it} from "vitest"
 import {ImmutableString} from "@automerge/automerge"
 import {createStore} from "solid-js/store"
 import {fileText, isImmutableStringFileDoc, isTextBytesFileDoc} from "./datatype"
-import {isTextFile} from "./components/TextFileEditor"
 import type {FileDoc} from "./types"
 
 const file = (content: unknown) =>
@@ -14,7 +13,6 @@ describe("ImmutableString files", () => {
 		const cloned = structuredClone(immutable)
 		for (const content of [immutable, cloned]) {
 			expect(isImmutableStringFileDoc(file(content))).toBe(true)
-			expect(isTextFile(file(content))).toBe(true)
 			expect(fileText(file(content))).toBe("knit + f1 1")
 		}
 	})

@@ -2,17 +2,6 @@ import {createMemo} from "solid-js"
 import type {FileDoc} from "../types"
 import {isBinaryFileDoc} from "../datatype"
 
-export type HTMLFileDoc = FileDoc & {
-	extension: "html" | "htm"
-}
-
-export const isHTMLFile = (doc: FileDoc) => {
-	return (
-		["html", "htm"].includes(doc.extension?.toLowerCase()) ||
-		doc.mimeType === "text/html"
-	)
-}
-
 export function HTMLFileViewer(props: {doc: FileDoc}) {
 	const textData = createMemo(() => {
 		if (!props.doc) {

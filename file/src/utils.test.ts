@@ -1,35 +1,8 @@
 import {describe, it, expect, vi} from "vitest"
 import {
-	isImageFile,
-	isVideoFile,
 	compareBuffers,
 	createBinaryUrl,
 } from "./utils"
-
-describe("isImageFile", () => {
-	it("recognizes image extensions case-insensitively", () => {
-		expect(isImageFile({extension: "png"})).toBe(true)
-		expect(isImageFile({extension: "JPG"})).toBe(true)
-		expect(isImageFile({extension: "svg"})).toBe(true)
-	})
-
-	it("rejects non-image and missing extensions", () => {
-		expect(isImageFile({extension: "mp4"})).toBe(false)
-		expect(isImageFile({extension: ""})).toBe(false)
-		expect(isImageFile({extension: undefined as unknown as string})).toBe(false)
-	})
-})
-
-describe("isVideoFile", () => {
-	it("recognizes video extensions case-insensitively", () => {
-		expect(isVideoFile({extension: "mp4"})).toBe(true)
-		expect(isVideoFile({extension: "WEBM"})).toBe(true)
-	})
-
-	it("rejects non-video extensions", () => {
-		expect(isVideoFile({extension: "png"})).toBe(false)
-	})
-})
 
 describe("compareBuffers", () => {
 	it("returns true for identical Uint8Arrays", () => {

@@ -28,7 +28,6 @@ import {
 	emacsStyleKeymap,
 } from "@codemirror/commands"
 import {automergeSyncPlugin} from "@automerge/automerge-codemirror"
-import {isImmutableStringFileDoc} from "../datatype"
 import {createCaretExtension} from "./caret"
 import {collectExtensions} from "./codemirror-extensions"
 import {tooltipLayer} from "./tooltip-layer"
@@ -41,15 +40,6 @@ import codemirrorTheme from "../codemirror-theme"
 import {getLanguageExtension} from "../languages"
 import {lspLanguage} from "../lsp-language"
 import type {FileDoc} from "../types"
-
-// A file is treated as text whenever its content actually is text — a plain
-// string (editable) or an ImmutableString (read-only). We key off the content
-// shape rather than the declared mimeType, which is frequently missing or
-// generic (e.g. application/octet-stream) for files that are perfectly editable
-// text.
-export const isTextFile = (doc: FileDoc) => {
-	return typeof doc?.content === "string" || (!!doc && isImmutableStringFileDoc(doc))
-}
 
 export function TextFileEditor(props: {
 	doc: FileDoc

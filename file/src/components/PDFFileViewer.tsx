@@ -3,22 +3,11 @@ import type {FileDoc} from "../types"
 import {createBinaryUrl} from "../utils"
 import {isBinaryFileDoc} from "../datatype"
 
-export type PDFFileDoc = FileDoc & {
-	extension: "pdf"
-	mimeType: "application/pdf"
-}
-
-export const isPDFFile = (doc: FileDoc): doc is PDFFileDoc => {
-	return (
-		doc.extension?.toLowerCase() === "pdf" || doc.mimeType === "application/pdf"
-	)
-}
-
 export function PDFFileViewer(props: {doc: FileDoc}) {
 	const pdfUrl = createMemo(() => {
 		if (isBinaryFileDoc(props.doc)) {
-			// Not props.doc.mimeType: isPDFFile also matches on the extension
-			// alone, so the stored mimeType may be missing or octet-stream.
+			// Not props.doc.mimeType: a PDF is also known by its extension alone,
+			// so the stored mimeType may be missing or octet-stream.
 			return createBinaryUrl(props.doc.content, "application/pdf")
 		}
 		return undefined
