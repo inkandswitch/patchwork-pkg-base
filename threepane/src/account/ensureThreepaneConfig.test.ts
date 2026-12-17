@@ -164,4 +164,22 @@ describe("ensureThreepaneConfig", () => {
     expect(config.version).toBeUndefined();
     expect(config.sidebar.widgets).toEqual([]);
   });
+
+  it("repairs a config an older build left in another shape", async () => {
+    // The tray was `{ tools: [...] }` before it was a plain list; this used to
+    // throw `e.filter is not a function` and abort the whole bootstrap.
+    for (const version of [undefined, THREEPANE_CONFIG_VERSION]) {
+      const config = {
+        sidebar: { widgets: [[DOCUMENT_LIST_TOOL, ROOT]] },
+        doctitle: { tools: "doc-openwith" },
+        tray: { tools: ["llm-config-tray"] },
+        version,
+      } as any;
+      await setup(config).run();
+      expect([...config.tray].sort()).toEqual(["llm-config-tray", "theme-tray"]);
+      expect(config.doctitle.tools).toEqual(DEFAULT_DOCTITLE_TOOLS);
+      expect(config.sidebar.widgets).toEqual([[DOCUMENT_LIST_TOOL, ROOT]]);
+      expect(config.version).toBe(THREEPANE_CONFIG_VERSION);
+    }
+  });
 });
