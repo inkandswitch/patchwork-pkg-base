@@ -1031,6 +1031,12 @@
     var(--pw-packages-fill) 30%
   );
 }
+/* Already listed: looks like the disabled button, but clicking it still moves
+   the package to the top of the list. */
+.pw-pkg-install__add--already {
+  opacity: var(--studio-disabled-opacity, 0.5);
+  box-shadow: none;
+}
 .pw-pkg-install__add:disabled {
   opacity: var(--studio-disabled-opacity, 0.5);
   cursor: var(--studio-cursor-not-allowed, not-allowed);

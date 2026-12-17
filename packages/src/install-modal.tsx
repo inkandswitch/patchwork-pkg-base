@@ -238,13 +238,14 @@ export function InstallModal(props: {
 
         <footer class="pw-pkg-install__foot">
           <Show when={alreadyInstalled()}>
-            <span class="pw-pkg-install__already">Already in your package list — adding moves it to the top</span>
+            <span class="pw-pkg-install__already">Already in your package list</span>
           </Show>
           <button class="pw-pkg-install__cancel" onClick={props.onClose}>
             Cancel
           </button>
           <button
             class="pw-pkg-install__add"
+            classList={{ "pw-pkg-install__add--already": alreadyInstalled() }}
             disabled={!valid()}
             onClick={add}
           >
