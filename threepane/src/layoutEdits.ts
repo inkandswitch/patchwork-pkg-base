@@ -1,6 +1,7 @@
 import type { ContextLaneConfig, ThreepaneConfigDoc, ToolSlot } from "./types";
 import { slotId, uniqueSlots } from "./components/SlotView";
 import { REQUIRED_TRAY_TOOLS } from "./datatypes";
+import { asList } from "./asList";
 
 /**
  * Asked for by the tab bar, the top bar and the tray when someone adds,
@@ -31,7 +32,7 @@ export function dispatchLayoutEdit(from: Element, edit: LayoutEdit) {
 
 /** Splice every `id` out of `list`, in place. */
 function drop(list: string[] | undefined, id: string) {
-  if (!list) return;
+  if (!Array.isArray(list)) return;
   for (let i = list.length - 1; i >= 0; i--) {
     if (String(list[i]) === id) list.splice(i, 1);
   }
@@ -39,13 +40,14 @@ function drop(list: string[] | undefined, id: string) {
 
 /** Splice every slot for `id` (bare or a tuple) out of `slots`, in place. */
 function dropSlot(slots: ToolSlot[] | undefined, id: string) {
-  if (!slots) return;
+  if (!Array.isArray(slots)) return;
   for (let i = slots.length - 1; i >= 0; i--) {
     if (slotId(slots[i]) === id) slots.splice(i, 1);
   }
 }
 
 function include(list: string[], id: string) {
+  if (!Array.isArray(list)) return;
   if (!list.some((existing) => String(existing) === id)) list.push(id);
 }
 
@@ -85,6 +87,7 @@ export function applyLayoutEdit(doc: ThreepaneConfigDoc, edit: LayoutEdit) {
       case "add":
         drop(doc.trayRemoved, id);
         if (!doc.tray) doc.tray = [];
+        if (!Array.isArray(doc.tray)) return;
         if (!doc.tray.some((slot) => slotId(slot) === id)) doc.tray.push(id);
         return;
       case "remove":
@@ -100,6 +103,7 @@ export function applyLayoutEdit(doc: ThreepaneConfigDoc, edit: LayoutEdit) {
   switch (edit.action) {
     case "add":
       if (!doctitle.tools) doctitle.tools = [];
+      if (!Array.isArray(doctitle.tools)) return;
       if (!doctitle.tools.some((slot) => slotId(slot) === id))
         doctitle.tools.push(id);
       drop(doctitle.hidden, id);
@@ -131,8 +135,8 @@ export function contextLane(
   config: ContextLaneConfig | undefined,
   name: (id: string) => string = (id) => id
 ): { shown: LaneItem[]; hidden: LaneItem[] } {
-  const removed = new Set((config?.removed ?? []).map(String));
-  const hidden = new Set((config?.hidden ?? []).map(String));
+  const removed = new Set((asList(config?.removed) ?? []).map(String));
+  const hidden = new Set((asList(config?.hidden) ?? []).map(String));
   const seen = new Set<string>();
   const all: LaneItem[] = [];
   for (const item of tagged) {
@@ -140,7 +144,7 @@ export function contextLane(
     seen.add(item.id);
     all.push(item);
   }
-  for (const raw of config?.added ?? []) {
+  for (const raw of asList(config?.added) ?? []) {
     const id = String(raw);
     if (removed.has(id) || seen.has(id)) continue;
     seen.add(id);
@@ -164,9 +168,9 @@ export function trayLane(
   tagged: LaneItem[],
   removed: string[] | undefined
 ): ToolSlot[] {
-  const out = new Set((removed ?? []).map(String));
+  const out = new Set((asList(removed) ?? []).map(String));
   for (const id of REQUIRED_TRAY_TOOLS) out.delete(id);
-  const slots = uniqueSlots(listed).filter((slot) => !out.has(slotId(slot)));
+  const slots = uniqueSlots(asList(listed) ?? []).filter((slot) => !out.has(slotId(slot)));
   const skip = new Set([...slots.map(slotId), ...out]);
   for (const item of tagged) {
     if (skip.has(item.id)) continue;

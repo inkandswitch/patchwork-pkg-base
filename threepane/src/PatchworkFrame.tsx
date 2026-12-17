@@ -47,6 +47,8 @@ import { ensureThreepaneConfig } from "./account/ensureThreepaneConfig";
 import { seedExampleDocuments } from "./account/seedExampleDocuments";
 import { handleAddToSidebar } from "./account/addToSidebar";
 import { handleLayoutEdits, trayLane } from "./layoutEdits";
+import { asList } from "./asList";
+import { reportMalformedConfig } from "./account/reportMalformedConfig";
 import { ensureFrameStyles } from "./ensureFrameStyles";
 import { useHandleDoc } from "./hooks/useHandleDoc";
 import { CALL_PROVIDER } from "./datatypes";
@@ -236,22 +238,26 @@ function PatchworkFrameInner(props: {
     { repo: props.repo }
   );
   const threepaneConfig = useHandleDoc(threepaneConfigHandle);
+  // Say so (once) when a field isn't the shape we expect, with a command to
+  // migrate it. The lanes below render around it either way.
+  createEffect(() => reportMalformedConfig(threepaneConfig(), threepaneUrl()));
 
   // Derived layout lanes, read from the threepane config doc. Slots are a
   // [toolId, docId] tuple or a bare component-id string; SlotView decides how
   // to render each. `tray` is the system tray's explicit ordered list of tools,
   // rendered by the one stable host-owned instance below. It's undefined until
   // the config doc loads, so the tray waits for the person's choices.
-  const doctitleSlots = () => threepaneConfig()?.doctitle?.tools;
-  const doctitleHidden = () => threepaneConfig()?.doctitle?.hidden;
+  // Lists go through asList: a field that isn't one yet renders as empty.
+  const doctitleSlots = () => asList(threepaneConfig()?.doctitle?.tools);
+  const doctitleHidden = () => asList(threepaneConfig()?.doctitle?.hidden);
   const contextLane = () => threepaneConfig()?.context;
   const sidebarWidgets = (): ToolSlot[] =>
-    threepaneConfig()?.sidebar?.widgets ?? [];
+    asList(threepaneConfig()?.sidebar?.widgets) ?? [];
   const traySlots = (): ToolSlot[] | undefined => {
     const config = threepaneConfig();
-    return config && (config.tray ?? []);
+    return config && (asList(config.tray) ?? []);
   };
-  const trayRemoved = () => threepaneConfig()?.trayRemoved;
+  const trayRemoved = () => asList(threepaneConfig()?.trayRemoved);
   const rootFolderUrl = () => accountDoc()?.rootFolderUrl;
 
   // your name, for the account bar: only a registered contact has one

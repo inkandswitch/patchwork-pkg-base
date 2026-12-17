@@ -1,6 +1,7 @@
 import { createMemo, type Accessor } from "solid-js";
 import type { ContextLaneConfig } from "../types";
 import { contextLane, type LaneItem } from "../layoutEdits";
+import { asList } from "../asList";
 import { useComponentName, useTaggedComponents } from "./useTaggedComponents";
 
 /**
@@ -25,7 +26,8 @@ export function useContextLane(config: Accessor<ContextLaneConfig | undefined>) 
     const showing = new Set(shown().map((item) => item.id));
     return tagged().filter((item) => !showing.has(item.id));
   });
-  const exists = () => tagged().length > 0 || !!config()?.added?.length;
+  const exists = () =>
+    tagged().length > 0 || !!asList(config()?.added)?.length;
 
   return { shown, hidden, addable, exists };
 }

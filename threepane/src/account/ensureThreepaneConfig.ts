@@ -11,6 +11,7 @@ import {
 } from "../datatypes";
 import { loadDatatypeWhenReady } from "./loadDatatypeWhenReady";
 import { slotId, uniqueSlots } from "../components/SlotView";
+import { asList } from "../asList";
 
 // Title + spacer are intrinsic to the frame's top bar, never configured tools.
 const INTRINSIC_DOCTITLE_TOOLS = new Set(["document-title", "spacer"]);
@@ -39,14 +40,14 @@ export function migrateThreepaneConfig(
 
   if (!doc.tray) {
     doc.tray = DEFAULT_TRAY_TOOLS.slice();
-  } else {
+  } else if (Array.isArray(doc.tray)) {
     // Append default tray tools the saved tray is missing, like
     // llm-config-tray, unless the person removed them. slotId compares across
     // the string and tuple forms.
     const unique = uniqueSlots(doc.tray);
     if (unique.length !== doc.tray.length) doc.tray = unique;
     const present = new Set(doc.tray.map((s) => slotId(s)));
-    const removed = new Set(doc.trayRemoved ?? []);
+    const removed = new Set(asList(doc.trayRemoved) ?? []);
     for (const id of DEFAULT_TRAY_TOOLS) {
       if (!present.has(id) && !removed.has(id)) {
         doc.tray.push(id);
@@ -71,7 +72,7 @@ export function migrateThreepaneConfig(
 /** Whether the tray is missing any of REQUIRED_TRAY_TOOLS. */
 function lacksRequiredTrayTools(doc: ThreepaneConfigDoc | undefined) {
   if (!doc) return false;
-  const present = new Set((doc.tray ?? []).map((s) => slotId(s)));
+  const present = new Set((asList(doc.tray) ?? []).map((s) => slotId(s)));
   return REQUIRED_TRAY_TOOLS.some((id) => !present.has(id));
 }
 
@@ -81,6 +82,7 @@ function lacksRequiredTrayTools(doc: ThreepaneConfigDoc | undefined) {
  */
 export function restoreRequiredTrayTools(doc: ThreepaneConfigDoc) {
   if (!doc.tray) doc.tray = [];
+  if (!Array.isArray(doc.tray)) return;
   const present = new Set(doc.tray.map((s) => slotId(s)));
   const missing = REQUIRED_TRAY_TOOLS.filter((id) => !present.has(id));
   doc.tray.unshift(...missing);
@@ -88,7 +90,7 @@ export function restoreRequiredTrayTools(doc: ThreepaneConfigDoc) {
 
 /** Whether the doctitle lane holds any of RETIRED_DOCTITLE_TOOLS. */
 function hasRetiredDoctitleTools(doc: ThreepaneConfigDoc | undefined) {
-  return !!doc?.doctitle?.tools?.some((s) =>
+  return !!asList(doc?.doctitle?.tools)?.some((s) =>
     RETIRED_DOCTITLE_TOOLS.includes(slotId(s))
   );
 }
@@ -98,7 +100,7 @@ function hasRetiredDoctitleTools(doc: ThreepaneConfigDoc | undefined) {
  * mount, whatever the doc's version.
  */
 export function dropRetiredDoctitleTools(doc: ThreepaneConfigDoc) {
-  const tools = doc.doctitle?.tools;
+  const tools = asList(doc.doctitle?.tools);
   if (!tools) return;
   for (let i = tools.length - 1; i >= 0; i--) {
     if (RETIRED_DOCTITLE_TOOLS.includes(slotId(tools[i]))) tools.splice(i, 1);
@@ -162,7 +164,7 @@ export async function ensureThreepaneConfig(
   // doctitle tools migrate as bare ids: the frame always points them at the
   // selected main-view doc, so a slot tuple's docid would be ignored — keep
   // them as plain strings.
-  const doctitleTools: ToolSlot[] = (account?.documentToolbarToolIds ?? [])
+  const doctitleTools: ToolSlot[] = (asList(account?.documentToolbarToolIds) ?? [])
     .filter(
       (id) =>
         !INTRINSIC_DOCTITLE_TOOLS.has(id) && !RETIRED_DOCTITLE_TOOLS.includes(id)

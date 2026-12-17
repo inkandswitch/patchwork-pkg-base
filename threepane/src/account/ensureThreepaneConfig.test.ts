@@ -157,6 +157,21 @@ describe("ensureThreepaneConfig", () => {
     expect(config.doctitle.tools).toEqual(["doc-presence"]);
   });
 
+  it("leaves lists it doesn't recognise alone rather than throwing", async () => {
+    const tray = { tools: ["theme-tray"] };
+    const tools = "doc-openwith";
+    const config = {
+      sidebar: { widgets: [] },
+      doctitle: { tools },
+      tray,
+      trayRemoved: 7,
+    } as any as ThreepaneConfigDoc;
+    const { run } = setup(config);
+    await expect(run()).resolves.toBeUndefined();
+    expect(config.tray).toBe(tray);
+    expect(config.doctitle.tools).toBe(tools);
+  });
+
   it("keeps the migration pending until the account has a root folder", async () => {
     const config = oldConfig();
     const { run } = setup(config, null);

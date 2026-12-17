@@ -31,6 +31,7 @@ export function SidebarWidgets(props: {
     const handle = props.configHandle();
     if (!root || !handle) return;
     handle.change((doc) => {
+      if (!Array.isArray(doc.sidebar?.widgets)) return;
       doc.sidebar.widgets.push([DOCUMENT_LIST_TOOL, root]);
     });
   };

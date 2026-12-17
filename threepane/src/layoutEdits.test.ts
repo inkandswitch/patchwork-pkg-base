@@ -150,3 +150,36 @@ describe("tray tools", () => {
     ]);
   });
 });
+
+describe("lists that aren't lists yet", () => {
+  const odd = () =>
+    ({
+      sidebar: { widgets: {} },
+      doctitle: { tools: { tools: [] }, hidden: "x" },
+      tray: { tools: [] },
+      trayRemoved: 3,
+      context: { added: "a", removed: {}, hidden: 1 },
+    }) as any as ThreepaneConfigDoc;
+
+  it("read as empty", () => {
+    const doc = odd();
+    expect(contextLane(tagged, doc.context).shown.map((t) => t.id)).toEqual([
+      "comments",
+      "drafts",
+    ]);
+    expect(trayLane(doc.tray as any, [], doc.trayRemoved)).toEqual([]);
+  });
+
+  it("are left alone by edits", () => {
+    const doc = odd();
+    for (const lane of ["context", "doctitle", "tray"] as const) {
+      for (const action of ["add", "remove", "hide", "show"] as const) {
+        if (lane === "tray" && (action === "hide" || action === "show")) continue;
+        expect(() =>
+          applyLayoutEdit(doc, { lane, action, id: "comments" } as any)
+        ).not.toThrow();
+      }
+    }
+    expect(doc).toEqual(odd());
+  });
+});
