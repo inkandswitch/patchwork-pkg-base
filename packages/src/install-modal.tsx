@@ -91,7 +91,8 @@ export function InstallModal(props: {
   initialUrl: string;
   /** Module keys already in the list you're viewing. */
   installedKeys: Set<string>;
-  /** Add this URL to the list. The modal closes itself afterwards. */
+  /** Add this URL to the top of the list, or move it there if it's already
+   *  listed. The modal closes itself afterwards. */
   onAdd: (url: string) => void;
   onClose: () => void;
 }): JSX.Element {
@@ -145,7 +146,7 @@ export function InstallModal(props: {
 
   const add = () => {
     if (!valid()) return;
-    if (!alreadyInstalled()) props.onAdd(target());
+    props.onAdd(target());
     props.onClose();
   };
 
@@ -182,7 +183,7 @@ export function InstallModal(props: {
           value={url()}
           onInput={(e) => setUrl(e.currentTarget.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && valid() && !alreadyInstalled()) {
+            if (e.key === "Enter" && valid()) {
               e.preventDefault();
               add();
             }
@@ -237,14 +238,14 @@ export function InstallModal(props: {
 
         <footer class="pw-pkg-install__foot">
           <Show when={alreadyInstalled()}>
-            <span class="pw-pkg-install__already">Already in your package list</span>
+            <span class="pw-pkg-install__already">Already in your package list — adding moves it to the top</span>
           </Show>
           <button class="pw-pkg-install__cancel" onClick={props.onClose}>
             Cancel
           </button>
           <button
             class="pw-pkg-install__add"
-            disabled={!valid() || alreadyInstalled()}
+            disabled={!valid()}
             onClick={add}
           >
             Add to my package list

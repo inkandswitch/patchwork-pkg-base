@@ -132,12 +132,22 @@ export function Packages(props: {
   // null while closed; otherwise the URL the modal opens with.
   const [installUrl, setInstallUrl] = createSignal<string | null>(null);
 
+  // New packages go to the top of the list. One that's already listed moves to
+  // the top instead, keeping its existing entry (and any heads it's pinned to).
   const install = (url: string) => {
     const key = moduleKey(url);
     if (!key) return;
     props.handle.change((d) => {
       if (!Array.isArray(d.modules)) d.modules = [];
-      if (!d.modules.some((m) => moduleKey(m) === key)) d.modules.push(url);
+      const idx = d.modules.findIndex((m) => moduleKey(m) === key);
+      if (idx === 0) return;
+      if (idx > 0) {
+        const existing = d.modules[idx];
+        d.modules.splice(idx, 1);
+        d.modules.unshift(existing);
+      } else {
+        d.modules.unshift(url);
+      }
     });
   };
 
