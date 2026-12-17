@@ -11,12 +11,7 @@ import type {
   OpenDocumentEvent,
   OpenDocumentEventDetail,
 } from "@inkandswitch/patchwork-elements";
-import type {
-  AccountDoc,
-  ContextLaneConfig,
-  ThreepaneConfigDoc,
-  ToolSlot,
-} from "./types";
+import type { AccountDoc, ThreepaneConfigDoc, ToolSlot } from "./types";
 import {
   useSidebarState,
   useSidebarResize,
@@ -50,7 +45,6 @@ import { Portal, render } from "solid-js/web";
 import type { ToolImplementation } from "@inkandswitch/patchwork-plugins";
 import { ensureThreepaneConfig } from "./account/ensureThreepaneConfig";
 import { seedExampleDocuments } from "./account/seedExampleDocuments";
-import { readIds, readSlots } from "./account/configShape";
 import { handleAddToSidebar } from "./account/addToSidebar";
 import { handleLayoutEdits, trayLane } from "./layoutEdits";
 import { ensureFrameStyles } from "./ensureFrameStyles";
@@ -140,14 +134,6 @@ export function PatchworkFrame({
     selectedDocProviderElement
   );
 
-  // Views ask it what to open a doc with as they mount, so it must be up first.
-  const [fallbackToolProviderElement, setFallbackToolProviderElement] =
-    createSignal<HTMLElement>();
-  const isFallbackToolProviderReady = useFrameProviderReady(
-    "patchwork-fallback-tool-provider",
-    fallbackToolProviderElement
-  );
-
   // patchwork-worker-provider isn't waited on. It listens at the document, so
   // mount order doesn't matter, and patchwork-view sends no event when a
   // component fails to load, so waiting on it can leave the frame blank.
@@ -155,8 +141,7 @@ export function PatchworkFrame({
     () =>
       isSelectedDocProviderReady() &&
       isAccountProviderReady() &&
-      isToolStorageProviderReady() &&
-      isFallbackToolProviderReady()
+      isToolStorageProviderReady()
   );
 
   return (
@@ -190,35 +175,26 @@ export function PatchworkFrame({
               ref={setToolStorageProviderElement}
             >
               {/*
-                Which tool a doc opens with when nothing names one, as picked
-                in the "open with" sidebar.
-              */}
-              <patchwork-view
-                component="patchwork-fallback-tool-provider"
-                ref={setFallbackToolProviderElement}
-              >
-                {/*
                 Runs workers (like the LLM's) on the host for
                 patchwork:worker-channel subscriptions, including ones relayed
                 out of a hosted document area. It wraps the document area because this
                 element is the ctx a worker spec's open(ctx) gets.
               */}
-                <patchwork-view component="patchwork-worker-provider">
-                  {/*
+              <patchwork-view component="patchwork-worker-provider">
+                {/*
                   The call (the call package): round everything, so it hears
                   every doc on screen, reaches the title bar and both
                   sidebars, and carries on as docs change. Not waited on: it's
                   late-bound, and renders nothing without the package.
                 */}
-                  <patchwork-view component={CALL_PROVIDER}>
-                    <Show when={areProvidersReady()}>
-                      <PatchworkFrameInner
-                        handle={handle}
-                        repo={repo}
-                        documentAreaHost={props.documentAreaHost}
-                      />
-                    </Show>
-                  </patchwork-view>
+                <patchwork-view component={CALL_PROVIDER}>
+                  <Show when={areProvidersReady()}>
+                    <PatchworkFrameInner
+                      handle={handle}
+                      repo={repo}
+                      documentAreaHost={props.documentAreaHost}
+                    />
+                  </Show>
                 </patchwork-view>
               </patchwork-view>
             </patchwork-view>
@@ -242,16 +218,12 @@ function PatchworkFrameInner(props: {
   // on first mount, then create the threepane layout config doc and migrate the
   // legacy account arrays into it (non-destructive — old fields stay so older
   // builds keep working).
-  // Each step fails on its own: a config doc in a shape nobody expected
-  // shouldn't also cost a fresh account its example documents.
-  void ensureThreepaneConfig(props.handle, props.repo)
-    .catch((err) => {
-      console.error("frame: threepane config bootstrap failed", err);
-    })
-    .then(() => seedExampleDocuments(props.handle, props.repo))
-    .catch((err) => {
-      console.error("frame: example documents bootstrap failed", err);
-    });
+  void (async () => {
+    await ensureThreepaneConfig(props.handle, props.repo);
+    await seedExampleDocuments(props.handle, props.repo);
+  })().catch((err) => {
+    console.error("frame: account bootstrap failed", err);
+  });
 
   const accountDoc = useHandleDoc(accountDocHandle);
   const accountDocUrl = props.handle.url;
@@ -270,31 +242,16 @@ function PatchworkFrameInner(props: {
   // to render each. `tray` is the system tray's explicit ordered list of tools,
   // rendered by the one stable host-owned instance below. It's undefined until
   // the config doc loads, so the tray waits for the person's choices.
-  //
-  // Every lane is read through configShape, which never throws: a doc an older
-  // build wrote (or one bootstrap hasn't repaired yet) renders what it can
-  // rather than taking the frame down.
-  const doctitleSlots = (): ToolSlot[] | undefined => {
-    const doctitle = threepaneConfig()?.doctitle;
-    return doctitle && readSlots(doctitle.tools);
-  };
-  const doctitleHidden = () => readIds(threepaneConfig()?.doctitle?.hidden);
-  const contextLane = (): ContextLaneConfig | undefined => {
-    const context = threepaneConfig()?.context;
-    if (typeof context !== "object" || context === null) return undefined;
-    return {
-      added: readIds(context.added),
-      removed: readIds(context.removed),
-      hidden: readIds(context.hidden),
-    };
-  };
+  const doctitleSlots = () => threepaneConfig()?.doctitle?.tools;
+  const doctitleHidden = () => threepaneConfig()?.doctitle?.hidden;
+  const contextLane = () => threepaneConfig()?.context;
   const sidebarWidgets = (): ToolSlot[] =>
-    readSlots(threepaneConfig()?.sidebar?.widgets);
+    threepaneConfig()?.sidebar?.widgets ?? [];
   const traySlots = (): ToolSlot[] | undefined => {
     const config = threepaneConfig();
-    return config && readSlots(config.tray);
+    return config && (config.tray ?? []);
   };
-  const trayRemoved = () => readIds(threepaneConfig()?.trayRemoved);
+  const trayRemoved = () => threepaneConfig()?.trayRemoved;
   const rootFolderUrl = () => accountDoc()?.rootFolderUrl;
 
   // your name, for the account bar: only a registered contact has one

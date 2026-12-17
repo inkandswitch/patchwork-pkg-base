@@ -11,11 +11,6 @@ import {
 } from "../datatypes";
 import { loadDatatypeWhenReady } from "./loadDatatypeWhenReady";
 import { slotId, uniqueSlots } from "../components/SlotView";
-import {
-  isThreepaneConfigWellFormed,
-  readIds,
-  repairThreepaneConfig,
-} from "./configShape";
 
 // Title + spacer are intrinsic to the frame's top bar, never configured tools.
 const INTRINSIC_DOCTITLE_TOOLS = new Set(["document-title", "spacer"]);
@@ -136,30 +131,14 @@ export async function ensureThreepaneConfig(
   if (existingConfigUrl) {
     const configHandle = await repo.find<ThreepaneConfigDoc>(existingConfigUrl);
     const config = configHandle.doc();
-    const version = config?.version;
-    const needsMigration = !(
-      typeof version === "number" && version >= THREEPANE_CONFIG_VERSION
-    );
-    // Checked first: the checks after it assume the current shape.
-    const malformed = !isThreepaneConfigWellFormed(config);
+    const needsMigration = (config?.version ?? 0) < THREEPANE_CONFIG_VERSION;
     if (
-      !malformed &&
       !needsMigration &&
       !lacksRequiredTrayTools(config) &&
       !hasRetiredDoctitleTools(config)
     )
       return;
     configHandle.change((doc) => {
-      // Older builds and stray writes leave other shapes behind (the tray was
-      // once `{ tools: [...] }`): put every field in the current shape first,
-      // so nothing below has to second-guess it.
-      if (malformed) {
-        repairThreepaneConfig(doc, {
-          sidebarWidgets: () => defaultSidebarWidgets(rootFolderUrl),
-          doctitleTools: () => DEFAULT_DOCTITLE_TOOLS.slice(),
-          trayTools: () => DEFAULT_TRAY_TOOLS.slice(),
-        });
-      }
       if (needsMigration) migrateThreepaneConfig(doc, rootFolderUrl);
       restoreRequiredTrayTools(doc);
       dropRetiredDoctitleTools(doc);
@@ -183,12 +162,11 @@ export async function ensureThreepaneConfig(
   // doctitle tools migrate as bare ids: the frame always points them at the
   // selected main-view doc, so a slot tuple's docid would be ignored — keep
   // them as plain strings.
-  const doctitleTools: ToolSlot[] = (
-    readIds(account?.documentToolbarToolIds) ?? []
-  ).filter(
-    (id) =>
-      !INTRINSIC_DOCTITLE_TOOLS.has(id) && !RETIRED_DOCTITLE_TOOLS.includes(id)
-  );
+  const doctitleTools: ToolSlot[] = (account?.documentToolbarToolIds ?? [])
+    .filter(
+      (id) =>
+        !INTRINSIC_DOCTITLE_TOOLS.has(id) && !RETIRED_DOCTITLE_TOOLS.includes(id)
+    );
 
   const configHandle = await createDocOfDatatype2<ThreepaneConfigDoc>(
     datatype,
