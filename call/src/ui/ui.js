@@ -261,9 +261,9 @@ export function CallQuestion() {
     <p class="patchwork-call-question-ask">share your video?</p>
     <div class="patchwork-call-question-buttons">
       <button class="patchwork-call-go" ref=${(el) => (first = el)} onClick=${() => go(true)}>
-        ${icon("video", 13)} video on
+        ${icon("video", 13)} join (video)
       </button>
-      <button class="patchwork-call-go" data-quiet="" onClick=${() => go(false)}>${icon("mic", 13)} just voice</button>
+      <button class="patchwork-call-go" data-quiet="" onClick=${() => go(false)}>${icon("mic", 13)} join (voice only)</button>
     </div>
     <div class="patchwork-call-question-foot">
       <span>${() => (elsewhere() ? `leaves the call in ${call.nameOf(elsewhere().room) || "another doc"}` : "")}</span>

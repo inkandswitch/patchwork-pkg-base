@@ -437,10 +437,10 @@ function Panel(props) {
     </p>
     <div class="patchwork-call-panel-row">
       <button class="patchwork-call-panel-join" onClick=${() => join(url, { video: true })}>
-        ${icon("video", 12)} video on
+        ${icon("video", 12)} join (video)
       </button>
       <button class="patchwork-call-panel-join" data-quiet="" onClick=${() => join(url, { video: false })}>
-        ${icon("mic", 12)} just voice
+        ${icon("mic", 12)} join (voice only)
       </button>
     </div>
     <${Show} when=${() => call.get()}>

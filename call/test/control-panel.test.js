@@ -136,7 +136,7 @@ describe("a call on screen you're not in", () => {
   test("it's asked about: where, who, and joining", async () => {
     expect(element.textContent).toContain("the project");
     expect(element.textContent).toContain("ana on a call");
-    button("video on").click();
+    button("join (video)").click();
     await settle();
     expect(engine.call.get()?.room).toBe(url);
   });

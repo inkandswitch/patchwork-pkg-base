@@ -93,10 +93,10 @@ describe("the question", () => {
     expect(question().textContent).toContain("start a call here?");
   });
 
-  test("just voice joins without your camera, and the question's gone", async () => {
+  test("voice only joins without your camera, and the question's gone", async () => {
     setAsking({ url: "automerge:here", at: null });
     await tick();
-    button("just voice").click();
+    button("join (voice only)").click();
     expect(join).toHaveBeenCalledWith("automerge:here", { video: false });
     expect(asking()).toBe(null);
   });

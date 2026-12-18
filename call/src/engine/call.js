@@ -395,12 +395,15 @@ export function hearRoom(url, { onScreen = false, name = "" } = {}) {
     hearing.set(id, entry);
     openChannel(id).then((channel) => {
       if (!channel || hearing.get(id) !== entry) return;
-      entry.stop = hearCalls(channel);
+      const unhear = hearCalls(channel);
+      // its title, kept as it's renamed while it's heard
+      const unwatch = channel.watchTitle((title) => setTitles(id, title));
+      entry.stop = () => {
+        unhear();
+        unwatch();
+      };
       // anyone in a call here: say so now, not in a few seconds
       channel.send({ [KEY]: "hello" });
-      if (!(id in titles)) {
-        channel.title().then((title) => setTitles(id, title), () => {});
-      }
     });
   }
   entry.holds++;
