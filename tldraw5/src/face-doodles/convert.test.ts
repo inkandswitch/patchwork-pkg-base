@@ -5,7 +5,7 @@ import { CANONICAL } from "./canonical.test-fixture";
 import { setLive } from "./live";
 import { FaceDoodleShapeUtil, type FaceDoodleShape } from "./FaceDoodleShape";
 import { CallStillShapeUtil } from "./CallStillShape";
-import { faceUnder, registerDoodling, wantedSessions } from "./convert";
+import { doodlesBySession, faceUnder, registerDoodling, wantedSessions } from "./convert";
 import type { Person } from "../call-faces";
 
 const M = CANONICAL;
@@ -290,5 +290,40 @@ describe("wantedSessions", () => {
 
   test("otherwise only the faces of live doodles", () => {
     expect(wantedSessions(doodles, "select", people)).toEqual(["gone", "sb"]);
+  });
+});
+
+describe("doodlesBySession", () => {
+  const doodle = (face: string, anchors: number[][], color = "red", version = 1) =>
+    ({ type: "face-doodle", props: { face, anchors, color, size: "m", version } }) as unknown as FaceDoodleShape;
+  const spots = { a: { x: 0, y: 0, size: 200 }, b: { x: 0, y: 0, size: 100 } };
+  const colorOf = (color: string) => `#${color}`;
+  const strokeWidthOf = () => 3.5;
+
+  test("groups live doodles by their face's session", () => {
+    const one = doodle("a", [[0, 0.2, 0.3]]);
+    const two = doodle("a", [[1, 0.1, 0.1]]);
+    const three = doodle("b", [[-1, 0, 1]], "blue");
+    const result = doodlesBySession([one, two, three], spots, colorOf, strokeWidthOf);
+    expect(Object.keys(result).sort()).toEqual(["a", "b"]);
+    expect(result.a).toHaveLength(2);
+    expect(result.b).toHaveLength(1);
+  });
+
+  test("leaves out stills' doodles and doodles of a face with no spot", () => {
+    const result = doodlesBySession(
+      [doodle("", [[0, 0, 0]]), doodle("gone", [[0, 0, 0]]), doodle("a", [[0, 0, 0]])],
+      spots,
+      colorOf,
+      strokeWidthOf,
+    );
+    expect(Object.keys(result)).toEqual(["a"]);
+    expect(result.a).toHaveLength(1);
+  });
+
+  test("width is the stroke width over the face's size; colour, anchors and version as stored", () => {
+    const result = doodlesBySession([doodle("a", [[2, 0.5, 0.25]], "green", 1)], spots, colorOf, strokeWidthOf);
+    expect(result.a).toEqual([{ version: 1, anchors: [[2, 0.5, 0.25]], color: "#green", width: 3.5 / 200 }]);
+    expect(result.a[0].width).toBeCloseTo(0.0175);
   });
 });

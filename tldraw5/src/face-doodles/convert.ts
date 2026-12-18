@@ -4,7 +4,7 @@
 // page and follows the face; a still's goes in the still. The swap happens in
 // the same change as the stroke's end, under the stroke's history mark, so
 // one undo takes it all away.
-import type { Editor, TLDrawShape, TLParentId, TLShapeId } from "@tldraw/tldraw";
+import type { Editor, TLDefaultColorStyle, TLDrawShape, TLParentId, TLShapeId } from "@tldraw/tldraw";
 import type { Person, Spot } from "../call-faces.ts";
 import { anchorOf, DOODLE_VERSION, type Pt } from "./anchor.ts";
 import { livePoints, liveSpots } from "./live.ts";
@@ -52,6 +52,33 @@ export function wantedSessions(doodles: FaceDoodleShape[], toolId: string, peopl
       ? people.map((person) => person.session)
       : doodles.map((doodle) => doodle.props.face);
   return [...new Set(sessions.filter((session): session is string => !!session))].sort();
+}
+
+/**
+ * What the call needs to draw each live doodle itself, by the face's session:
+ * the stored anchors, the colour as the canvas draws it, and the stroke width
+ * as a fraction of the face's spot size. Stills' doodles, and doodles of a face
+ * with no spot, are left out.
+ */
+export function doodlesBySession(
+  doodles: FaceDoodleShape[],
+  spots: Record<string, Spot>,
+  colorOf: (color: TLDefaultColorStyle) => string,
+  strokeWidthOf: (shape: FaceDoodleShape) => number,
+): Record<string, { version: number; anchors: number[][]; color: string; width: number }[]> {
+  const bySession: Record<string, { version: number; anchors: number[][]; color: string; width: number }[]> = {};
+  for (const shape of doodles) {
+    const { face, version, anchors, color } = shape.props;
+    const spot = face ? spots[face] : undefined;
+    if (!spot) continue;
+    (bySession[face] ??= []).push({
+      version,
+      anchors,
+      color: colorOf(color),
+      width: strokeWidthOf(shape) / spot.size,
+    });
+  }
+  return bySession;
 }
 
 /** Turns pen strokes that start on a face into its doodles. Returns what stops it. */

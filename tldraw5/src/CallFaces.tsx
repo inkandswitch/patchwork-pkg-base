@@ -24,7 +24,7 @@
 // Doodles of a face that's been gone a while, with no still, are swept away.
 import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
 import { useRepo } from "@automerge/automerge-repo-react-hooks";
-import { useEditor, useValue } from "@tldraw/tldraw";
+import { getColorValue, useEditor, useValue } from "@tldraw/tldraw";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
 import { subscribe, type Selector } from "@inkandswitch/patchwork-providers";
 import {
@@ -58,8 +58,12 @@ import {
 } from "./call-faces.ts";
 import { liveSpots, setLive } from "./face-doodles/live.ts";
 import type { Pt } from "./face-doodles/anchor.ts";
-import { wantedSessions } from "./face-doodles/convert.ts";
-import { FACE_DOODLE_SHAPE_TYPE, type FaceDoodleShape } from "./face-doodles/FaceDoodleShape.tsx";
+import { doodlesBySession, wantedSessions } from "./face-doodles/convert.ts";
+import {
+  FACE_DOODLE_SHAPE_TYPE,
+  type FaceDoodleShape,
+  type FaceDoodleShapeUtil,
+} from "./face-doodles/FaceDoodleShape.tsx";
 import { CALL_STILL_SHAPE_TYPE, type CallStillShape } from "./face-doodles/CallStillShape.tsx";
 import {
   allDoodles,
@@ -575,6 +579,31 @@ function useFacePoints({
   }, [spots]);
   useEffect(() => () => setLive({}, {}), []);
 
+  // The current page's live doodles for the call to draw in its picture in
+  // picture window (a string, so it only changes when they do)
+  const doodlesKey = useValue(
+    "face doodles for the call",
+    () => {
+      const shapes = editor
+        .getCurrentPageShapes()
+        .filter((shape): shape is FaceDoodleShape =>
+          editor.isShapeOfType(shape, FACE_DOODLE_SHAPE_TYPE),
+        );
+      const util = editor.getShapeUtil(FACE_DOODLE_SHAPE_TYPE) as FaceDoodleShapeUtil;
+      const colors = editor.getCurrentTheme().colors[editor.getColorMode()];
+      return JSON.stringify(
+        doodlesBySession(
+          shapes,
+          spots,
+          (color) => getColorValue(colors, color, "solid"),
+          (shape) => util.strokeWidth(shape),
+        ),
+      );
+    },
+    [editor, spots],
+  );
+  const doodles: FacePointsSelector["doodles"] = useMemo(() => JSON.parse(doodlesKey), [doodlesKey]);
+
   // One subscription for the canvas, its `wanted` changed in place: the call
   // reads it afresh each time it samples, so picking up the pen doesn't
   // subscribe again (which would start every face's tracking over)
@@ -584,11 +613,18 @@ function useFacePoints({
   useEffect(() => {
     if (selector.current) selector.current.wanted = wanted;
   }, [wanted]);
+  // (and its `doodles`, the same way)
+  const doodlesNow = useRef(doodles);
+  doodlesNow.current = doodles;
+  useEffect(() => {
+    if (selector.current) selector.current.doodles = doodles;
+  }, [doodles]);
   useEffect(() => {
     const held: FacePointsSelector = {
       type: "patchwork:call-face-points",
       url: docUrl,
       wanted: wantedNow.current,
+      doodles: doodlesNow.current,
       onPoints: (points) => setLive(points, spotsNow.current),
       // The still takes their spot as soon as it's there (before its picture
       // is made, so a quick return's spot isn't taken off after it's back):
@@ -615,6 +651,9 @@ type FacePointsSelector = {
   type: "patchwork:call-face-points";
   url: AutomergeUrl;
   wanted: string[];
+  // By session: what the call draws on each face (width is a fraction of the
+  // face's spot size)
+  doodles: Record<string, { version: number; anchors: number[][]; color: string; width: number }[]>;
   onPoints: (points: Record<string, Pt[] | null>) => void;
   onLeft: (left: Left) => void;
 };
