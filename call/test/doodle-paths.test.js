@@ -54,3 +54,39 @@ test("an unknown version, a bad anchor or too few points draws nothing", () => {
 test("the colour is the doodle's", () => {
   expect(doodlePath(doodle([[0, 1, 0]], { color: "#0af" }), CANONICAL, view).color).toBe("#0af");
 });
+
+// a wide video in non-square boxes at an off-centre position, expectations
+// worked out by hand from object-fit: cover and the canonical points
+test.each([
+  { boxWidth: 200, boxHeight: 100 },
+  { boxWidth: 100, boxHeight: 200 },
+])("a 1280x720 video in a $boxWidth x $boxHeight box at [0.2, 0.7]", ({ boxWidth, boxHeight }) => {
+  const position = [0.2, 0.7];
+  const wide = { videoWidth: 1280, videoHeight: 720, boxWidth, boxHeight, position, mirrored: false };
+  const scale = Math.max(boxWidth / 1280, boxHeight / 720);
+  const cx = (boxWidth - 1280 * scale) * 0.2;
+  const cy = (boxHeight - 720 * scale) * 0.7;
+  // one unit is the shorter side, 720 video pixels
+  const px = (p) => cx + p.x * 720 * scale;
+  const py = (p) => cy + p.y * 720 * scale;
+
+  const anchors = [[0, 1, 0], [0, 0, 1]];
+  const plain = nums(doodlePath(doodle(anchors), CANONICAL, wide).d);
+  expect(plain[0]).toBeCloseTo(px(corner), 1);
+  expect(plain[1]).toBeCloseTo(py(corner), 1);
+  expect(plain[2]).toBeCloseTo(px(corner1), 1);
+  expect(plain[3]).toBeCloseTo(py(corner1), 1);
+
+  const mirrored = doodlePath(doodle(anchors), CANONICAL, { ...wide, mirrored: true });
+  const flipped = nums(mirrored.d);
+  expect(flipped[0]).toBeCloseTo(boxWidth - px(corner), 1);
+  expect(flipped[1]).toBeCloseTo(py(corner), 1);
+  expect(flipped[2]).toBeCloseTo(boxWidth - px(corner1), 1);
+  expect(mirrored.width).toBeCloseTo(0.01 * 720 * scale);
+
+  // the head anchor, mirrored, still sits above the eyes
+  const eyes = { x: 0.438326, y: 0.316883 };
+  const hat = nums(doodlePath(doodle([[-1, 0.25, -0.5]]), CANONICAL, { ...wide, mirrored: true }).d);
+  expect(hat[1]).toBeLessThan(py(eyes));
+  expect(hat[0]).toBeGreaterThan(0);
+});
