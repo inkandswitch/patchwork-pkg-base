@@ -158,6 +158,30 @@ describe("agreeing over the room's channel", () => {
   // a peer who sorts after us, so they're the one to offer (and nothing connects)
   const peerSays = (room, fields) => room.emit({ [KEY]: "here", from: "zzzz-them", who: { name: "bo" }, ...fields });
 
+  test("here says the canvases you're showing", async () => {
+    const room = await join();
+    const canvas = generateAutomergeUrl();
+    const off = engine.holdFaces(canvas);
+    room.broadcast.mockClear();
+    peerSays(room, {});
+    await settle();
+    room.emit({ [KEY]: "hello" });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(said(room).at(-1).faces).toEqual([canvas]);
+    off();
+  });
+
+  test("bye says whether it's the page going", async () => {
+    const byes = (room) => room.broadcast.mock.calls.map(([message]) => message).filter((message) => message[KEY] === "bye");
+    const room = await join();
+    engine.hangUp({ rejoin: true });
+    expect(byes(room)).toMatchObject([{ rejoin: true }]);
+    room.broadcast.mockClear();
+    await engine.join(roomUrl);
+    engine.hangUp();
+    expect(byes(room)).toMatchObject([{ rejoin: false }]);
+  });
+
   test("says no layout until something needs one", async () => {
     const room = await join();
     await tick();
@@ -307,5 +331,87 @@ describe("who's who", () => {
     expect(Object.keys(all).filter((key) => key.startsWith(canvas))).toEqual([`${canvas}|${contact}`]);
     expect(engine.call.spots(canvas)).toEqual({ [contact]: { x: 5, y: 5, size: 80 } });
     off();
+  });
+
+  test("people carry contact and session", async () => {
+    await engine.join(roomUrl);
+    const contact = generateAutomergeUrl();
+    they("0000-them", { contact });
+    await settle();
+    const [me, them] = engine.call.people();
+    expect(me.session).toBe(engine.call.get().id);
+    expect(them).toMatchObject({ contact, session: "0000-them" });
+  });
+
+  test("a peer's faces are what their here says", async () => {
+    await engine.join(roomUrl);
+    const canvas = generateAutomergeUrl();
+    handles.get(roomUrl).emit({ [KEY]: "here", from: "0000-them", who: { name: "bo" }, faces: [canvas] });
+    await settle();
+    expect(engine.call.peers()[0].faces).toEqual([canvas]);
+  });
+
+  describe("onLeaving hears how", () => {
+    test("a bye is the page going, when it says so", async () => {
+      await engine.join(roomUrl);
+      const contact = generateAutomergeUrl();
+      they("0000-them", { contact });
+      await settle();
+      const heard = [];
+      const off = engine.onLeaving((leaving) => heard.push(leaving));
+      handles.get(roomUrl).emit({ [KEY]: "bye", from: "0000-them", rejoin: true });
+      expect(heard).toEqual([{ session: "0000-them", key: contact, how: "page" }]);
+      off();
+    });
+
+    test("a bye with nothing said is hanging up", async () => {
+      await engine.join(roomUrl);
+      they("0000-them", {});
+      await settle();
+      const heard = [];
+      engine.onLeaving((leaving) => heard.push(leaving));
+      handles.get(roomUrl).emit({ [KEY]: "bye", from: "0000-them" });
+      expect(heard).toEqual([{ session: "0000-them", key: "0000-them", how: "hang-up" }]);
+    });
+
+    test("someone not heard from is dropped", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+      try {
+        await engine.join(roomUrl);
+        const contact = generateAutomergeUrl();
+        they("0000-them", { contact });
+        const heard = [];
+        engine.onLeaving((leaving) => heard.push(leaving));
+        vi.advanceTimersByTime(30000);
+        expect(heard).toEqual([{ session: "0000-them", key: contact, how: "drop" }]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test("your own hang up is heard while your camera's still on", async () => {
+      const video = { kind: "video", label: "cam", enabled: true, stop: vi.fn(), getSettings: () => ({}) };
+      vi.stubGlobal("navigator", {
+        ...globalThis.navigator,
+        mediaDevices: { getUserMedia: async () => ({ getTracks: () => [video] }), enumerateDevices: async () => [] },
+      });
+      await engine.join(roomUrl);
+      expect(engine.call.media().camera).toBe(video);
+      const id = engine.call.get().id;
+      const key = engine.call.personKey("me");
+      const heard = [];
+      engine.onLeaving((leaving) => heard.push({ ...leaving, stopped: video.stop.mock.calls.length }));
+      engine.hangUp();
+      expect(heard).toEqual([{ session: id, key, how: "hang-up", stopped: 0 }]);
+      expect(video.stop).toHaveBeenCalled();
+    });
+
+    test("your own page going is a page", async () => {
+      await engine.join(roomUrl);
+      const heard = [];
+      engine.onLeaving((leaving) => heard.push(leaving.how));
+      engine.hangUp({ rejoin: true });
+      expect(heard).toEqual(["page"]);
+    });
   });
 });

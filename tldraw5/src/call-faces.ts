@@ -11,6 +11,10 @@ export type Person = {
   name: string;
   colour: string;
   me: boolean;
+  /** Their contact doc, when known. Older call packages don't send it. */
+  contact?: string | null;
+  /** Their per-join call id. Older call packages don't send it. */
+  session?: string;
 };
 export type FacesState = {
   here: boolean;
