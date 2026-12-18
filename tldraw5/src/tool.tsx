@@ -377,21 +377,21 @@ function TldrawConfiguredCanvas({
     <DiffStatusContext.Provider value={statusAtom}>
       <TldrFileContext.Provider value={fileContext}>
         <CallFacesProvider docUrl={docUrl} element={element}>
-        <Tldraw
-          colorScheme={colorScheme}
-          autoFocus
-          store={store}
-          shapeUtils={config.shapeUtils as TLAnyShapeUtilConstructor[]}
-          bindingUtils={config.bindingUtils as TLAnyBindingUtilConstructor[]}
-          assetUtils={config.assetUtils as TldrawProps["assetUtils"]}
-          overlayUtils={config.overlayUtils as TldrawProps["overlayUtils"]}
-          tools={config.tools as TldrawProps["tools"]}
-          options={config.options as TldrawProps["options"]}
-          overrides={newDocUiOverrides}
-          components={components}
-        >
-          <TldrawInner docUrl={docUrl} element={element} readOnly={readOnly} />
-        </Tldraw>
+          <Tldraw
+            colorScheme={colorScheme}
+            autoFocus
+            store={store}
+            shapeUtils={config.shapeUtils as TLAnyShapeUtilConstructor[]}
+            bindingUtils={config.bindingUtils as TLAnyBindingUtilConstructor[]}
+            assetUtils={config.assetUtils as TldrawProps["assetUtils"]}
+            overlayUtils={config.overlayUtils as TldrawProps["overlayUtils"]}
+            tools={config.tools as TldrawProps["tools"]}
+            options={config.options as TldrawProps["options"]}
+            overrides={newDocUiOverrides}
+            components={components}
+          >
+            <TldrawInner docUrl={docUrl} element={element} readOnly={readOnly} />
+          </Tldraw>
         </CallFacesProvider>
       </TldrFileContext.Provider>
     </DiffStatusContext.Provider>
