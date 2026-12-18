@@ -65,6 +65,10 @@ function personDetails(session, key) {
   };
 }
 
+// the face-points subscriptions live, by canvas, oldest first: only the first
+// keeps a leaving's still, so two views of one canvas make one still, not two
+const holding = new Map();
+
 /**
  * the points of the faces `selector.wanted` asks for go to `onPoints`; and
  * `onLeft` hears of someone with a spot on `selector.url` leaving, if this
@@ -82,7 +86,10 @@ function holdFacePoints(selector) {
       }
     },
   );
+  const mine = {};
+  holding.set(canvas, [...(holding.get(canvas) ?? []), mine]);
   const stopLeaving = onLeaving((leaver) => {
+    if (holding.get(canvas)?.[0] !== mine) return;
     // (all of it now: they're gone from the call right after)
     const self = call.get()?.id;
     const remaining = [
@@ -112,6 +119,9 @@ function holdFacePoints(selector) {
   return () => {
     stopTracking();
     stopLeaving();
+    const rest = holding.get(canvas).filter((other) => other !== mine);
+    if (rest.length) holding.set(canvas, rest);
+    else holding.delete(canvas);
   };
 }
 
