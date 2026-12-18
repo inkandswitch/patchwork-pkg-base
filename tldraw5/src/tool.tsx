@@ -59,6 +59,7 @@ import {
 } from "./PatchworkDocShape.tsx";
 import { FaceDoodleShapeUtil } from "./face-doodles/FaceDoodleShape.tsx";
 import { CallStillShapeUtil } from "./face-doodles/CallStillShape.tsx";
+import { registerDoodling } from "./face-doodles/convert.ts";
 import {
   NewDocShapeTool,
   NewDocToolbar,
@@ -577,6 +578,9 @@ function TldrawInner(props: {
       return asset;
     });
 
+    // A pen stroke that starts on a call face becomes a doodle of that face.
+    const stopDoodling = registerDoodling(editor);
+
     // Override the tldraw paste handler to avoid "could not migrate content"
     // errors when pasting from newer tldraw versions (e.g. tldraw.com may
     // run a canary build whose schema sequence versions are ahead of ours).
@@ -625,7 +629,10 @@ function TldrawInner(props: {
       }
     }
     editor.on("change", onChange);
-    return () => void editor.off("change", onChange);
+    return () => {
+      editor.off("change", onChange);
+      stopDoodling();
+    };
   }, [editor, props.readOnly]);
   return null;
 }

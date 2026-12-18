@@ -15,8 +15,11 @@
 // it, your face is put on the canvas, without asking (each of you puts your
 // own, so no two people fight over one face; take it off and it stays off till
 // you join again).
+//
+// And it holds `patchwork:call-face-points`: the points of the faces placed
+// here, which the doodles drawn on them are placed from (face-doodles/).
 import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
-import { useEditor } from "@tldraw/tldraw";
+import { useEditor, useValue } from "@tldraw/tldraw";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
 import {
   createContext,
@@ -45,6 +48,10 @@ import {
   type RoomState,
   type Spot,
 } from "./call-faces.ts";
+import { liveSpots, setLive } from "./face-doodles/live.ts";
+import type { Pt } from "./face-doodles/anchor.ts";
+import { wantedSessions } from "./face-doodles/convert.ts";
+import { FACE_DOODLE_SHAPE_TYPE, type FaceDoodleShape } from "./face-doodles/FaceDoodleShape.tsx";
 
 const CallFacesContext = createContext<{
   docUrl: AutomergeUrl;
@@ -269,6 +276,8 @@ function CallFaces({ docUrl, element, state }: Context) {
     });
   }, [state.spots]);
 
+  useFacePoints({ docUrl, element, state, pending });
+
   if (!state.here) return null;
   const placed = state.people.filter((person) => state.spots[person.key]);
 
@@ -397,4 +406,76 @@ onPointerDown={(event) => {
       })}
     </>
   );
+}
+
+/**
+ * The points of the faces the doodles want, fed to them with where each face
+ * is shown (by session, as the doodles know them). With the pen out that's
+ * every face, so a stroke can start on any of them; otherwise only the faces
+ * live doodles are drawn on.
+ */
+function useFacePoints({
+  docUrl,
+  element,
+  state,
+  pending,
+}: {
+  docUrl: AutomergeUrl;
+  element: HTMLElement;
+  state: FacesState;
+  pending: Record<string, Spot>;
+}) {
+  const editor = useEditor();
+
+  // (a string, so it only changes when the sessions do)
+  const wantedKey = useValue(
+    "wanted face points",
+    () => {
+      const doodles = editor
+        .getCurrentPageShapes()
+        .filter((shape): shape is FaceDoodleShape =>
+          editor.isShapeOfType(shape, FACE_DOODLE_SHAPE_TYPE),
+        );
+      return JSON.stringify(
+        wantedSessions(doodles, editor.getCurrentToolId(), state.people),
+      );
+    },
+    [editor, state.people],
+  );
+  const wanted: string[] = useMemo(() => JSON.parse(wantedKey), [wantedKey]);
+
+  // Where each face is shown, by session: a drag's spot ahead of the call's
+  const spots = useMemo(() => {
+    const bySession: Record<string, Spot> = {};
+    if (!state.here) return bySession;
+    for (const person of state.people) {
+      if (!person.session || !state.spots[person.key]) continue;
+      bySession[person.session] = pending[person.key] ?? state.spots[person.key];
+    }
+    return bySession;
+  }, [state, pending]);
+  const spotsNow = useRef(spots);
+  spotsNow.current = spots;
+  // (and between points too, so a doodle keeps up with its face being dragged)
+  useEffect(() => {
+    liveSpots.set(spots);
+  }, [spots]);
+  useEffect(() => () => setLive({}, {}), []);
+
+  // Kept the same, as the subscription is keyed on the selector's JSON: it's
+  // `wanted` changing that subscribes again
+  const onPoints = useCallback(
+    (points: Record<string, Pt[] | null>) => setLive(points, spotsNow.current),
+    [],
+  );
+  // Faces that stay are kept by Task 11's keepFace
+  const onLeft = useCallback(() => {}, []);
+  // (functions aren't JSON, but the call reads them off the selector itself)
+  useSubscribe(element, {
+    type: "patchwork:call-face-points",
+    url: docUrl,
+    wanted,
+    onPoints,
+    onLeft,
+  } as any);
 }
