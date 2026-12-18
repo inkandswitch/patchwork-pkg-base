@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // the videos shown, by session, as shown.js would have them
-const { videos } = vi.hoisted(() => ({ videos: new Map() }));
+const { videos, model } = vi.hoisted(() => ({ videos: new Map(), model: { load: null } }));
 vi.mock("../src/engine/shown.js", () => ({
   shownVideo: (session) => videos.get(session) ?? null,
 }));
 vi.mock("../src/engine/landmarks.js", () => ({
-  loadModel: async () => new ArrayBuffer(8),
+  loadModel: () => model.load(),
 }));
 
 // a worker that remembers what it's told, and can be made to answer
@@ -51,6 +51,7 @@ beforeEach(async () => {
   vi.resetModules();
   workers = [];
   videos.clear();
+  model.load = async () => new ArrayBuffer(8);
   vi.stubGlobal("Worker", Worker);
   vi.stubGlobal("createImageBitmap", async () => ({ close() {} }));
   points = await import("../src/engine/points.js");
@@ -297,6 +298,16 @@ describe("a worker that breaks", () => {
     workers[1].answer({ type: "points", session: "a", landmarks: face(0.5, 0.5) });
     expect(heard.mock.lastCall[0].a).toHaveLength(478);
     stop();
+  });
+
+  test("a face model that won't load breaks it: a picture being looked at has no points", async () => {
+    model.load = async () => {
+      throw new Error("no model here");
+    };
+    const found = points.pointsOfPicture(document.createElement("canvas"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await found).toBeNull();
+    expect(workers[0].terminated).toBe(1);
   });
 
   test("so does a new tracker, once every one's stopped", async () => {

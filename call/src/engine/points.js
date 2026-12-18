@@ -55,7 +55,13 @@ function startWorker() {
     (bytes) => {
       if (worker === started) made.postMessage({ type: "model", bytes });
     },
-    (error) => console.warn("[call] couldn't get the face model for the points", error),
+    (error) => {
+      if (worker !== started) return;
+      // (with no model the worker never answers: it's broken, so pictures
+      // being looked at have no points rather than waiting for ever)
+      console.warn("[call] couldn't get the face model for the points", error);
+      broke();
+    },
   );
   return started;
 }
