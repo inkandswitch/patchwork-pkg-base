@@ -417,6 +417,47 @@ export function hearRoom(url, { onScreen = false, name = "" } = {}) {
   };
 }
 
+// ── what answers ────────────────────────────────────────────────────────
+//
+// the places showing a way to join a room's call (the doc-title button for
+// its doc, the control panel for every room on screen) say so while they
+// do, so anything else that could (a canvas, ringing) knows it needn't. by
+// room id, or "*" for every room, how many hold it. a lasting of its own,
+// as placing's is
+
+const answering = lasting("patchwork-call:answering", () =>
+  createRoot(() => {
+    const [held, setHeld] = createSignal({});
+    return { held, setHeld };
+  }),
+);
+
+/**
+ * something's showing a way to join the call in the room `url` names
+ * ("*": in every room on screen) until the function this returns is called
+ */
+export function holdAnswering(url) {
+  const id = url === "*" ? "*" : roomUrl(url);
+  if (!id) return () => {};
+  answering.setHeld((was) => ({ ...was, [id]: (was[id] ?? 0) + 1 }));
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    answering.setHeld((was) => {
+      const { [id]: n, ...rest } = was;
+      return n > 1 ? { ...rest, [id]: n - 1 } : rest;
+    });
+  };
+}
+
+/** whether something's showing a way to join the call in the room `url` names (holdAnswering) */
+export function answered(url) {
+  const id = roomUrl(url);
+  const held = answering.held();
+  return !!id && (held[id] > 0 || held["*"] > 0);
+}
+
 // the page was reloaded in a call in `id`: back in it, as you were
 function rejoin(id) {
   if (live.session) return;

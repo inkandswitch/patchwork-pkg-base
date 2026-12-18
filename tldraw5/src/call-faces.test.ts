@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  clear,
+  ringing,
   MAX_SIZE,
   MIN_SIZE,
   moved,
@@ -68,5 +70,42 @@ describe("onScreen", () => {
     const spot = { x: 10, y: 20, size: 100 };
     expect(onScreen(spot, { x: 0, y: 0, z: 1 })).toEqual({ left: 10, top: 20, size: 100 });
     expect(onScreen(spot, { x: 5, y: -20, z: 2 })).toEqual({ left: 30, top: 0, size: 200 });
+  });
+});
+
+describe("ringing", () => {
+  const room = { here: false, others: 2, elsewhere: false, answered: false };
+  test("rings for a call on this doc that you're not in and nothing answers", () => {
+    expect(ringing(room)).toBe(true);
+    // (in a call somewhere else, it's still ringing here)
+    expect(ringing({ ...room, elsewhere: true })).toBe(true);
+  });
+  test("doesn't ring with no one on it, or when you're in it", () => {
+    expect(ringing({ ...room, others: 0 })).toBe(false);
+    expect(ringing({ ...room, here: true })).toBe(false);
+    expect(ringing(null)).toBe(false);
+  });
+  test("leaves it to whatever else answers, or to an older call that doesn't say", () => {
+    expect(ringing({ ...room, answered: true })).toBe(false);
+    const { answered: _, ...older } = room;
+    expect(ringing(older)).toBe(false);
+  });
+});
+
+describe("clear", () => {
+  const spot = { x: 0, y: 0, size: 100 };
+  test("is the spot when nothing's there", () => {
+    expect(clear(spot, [{ x: 500, y: 0, size: 100 }])).toEqual(spot);
+  });
+  test("steps right past whatever it lands on", () => {
+    const taken = [
+      { x: 50, y: 0, size: 100 },
+      { x: 170, y: 20, size: 100 },
+    ];
+    const at = clear(spot, taken);
+    expect(at.y).toBe(0);
+    expect(at.size).toBe(100);
+    expect(at.x).toBeGreaterThanOrEqual(270);
+    expect(taken.some((other) => at.x < other.x + other.size && other.x < at.x + 100)).toBe(false);
   });
 });

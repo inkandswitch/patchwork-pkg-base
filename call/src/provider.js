@@ -10,6 +10,7 @@ import {
   call,
   hangUp,
   hearRoom,
+  holdAnswering,
   holdFaces,
   holdVideoSpot,
   onMic,
@@ -104,7 +105,18 @@ export function CallProvider(element) {
     const selector = event.detail?.selector ?? {};
     switch (selector.type) {
       case CALL:
-        return answer(event, () => roomState(selector.url), () => hearRoom(selector.url));
+        return answer(
+          event,
+          () => roomState(selector.url),
+          () => {
+            const unhear = hearRoom(selector.url);
+            const unanswer = selector.answers ? holdAnswering(selector.url) : () => {};
+            return () => {
+              unanswer();
+              unhear();
+            };
+          },
+        );
       case CALL_ROOM:
         return answer(
           event,

@@ -25,6 +25,14 @@ afterEach(() => {
 
 const button = (words) => [...element.querySelectorAll("button")].find((b) => b.textContent.includes(words));
 
+test("it's the way to join any call on screen, while it's there", () => {
+  const url = generateAutomergeUrl();
+  expect(engine.answered(url)).toBe(true);
+  stop();
+  expect(engine.answered(url)).toBe(false);
+  stop = CallControlPanel(element);
+});
+
 describe("its size", () => {
   test("no room at all till there's a call to show", async () => {
     expect(element.dataset.sidebarSize).toBe("none");
