@@ -61,6 +61,7 @@ import { FACE_DOODLE_SHAPE_TYPE, type FaceDoodleShape } from "./face-doodles/Fac
 import { CALL_STILL_SHAPE_TYPE, type CallStillShape } from "./face-doodles/CallStillShape.tsx";
 import {
   allDoodles,
+  buriedUnder,
   keepFace,
   orphans,
   reclaim,
@@ -162,9 +163,11 @@ function CallFacesButtons({ docUrl, element, state, room }: Context) {
   spotsNow.current = state.spots;
   // Back within a moment of leaving (a reload, a slip of the hang-up button),
   // your face goes where its still is and takes it back, doodles and all.
-  // Looked for once a join, a moment in (so the still's been heard), even if
-  // the call still has a spot for you: a hang-up keeps its still on its own
-  // screen, which can't take your spot off a call it's left.
+  // Back later, the still stays as a memory, and your face is put fresh
+  // beside it rather than under it. Looked for once a join, a moment in (so
+  // the still's been heard), even if the call still has a spot for you: a
+  // hang-up keeps its still on its own screen, which can't take your spot off
+  // a call it's left.
   const stillLookedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!room?.here) {
@@ -176,28 +179,43 @@ function CallFacesButtons({ docUrl, element, state, room }: Context) {
     const { key, contact, session } = me;
     const lookForStill = !!contact && !!session && stillLookedFor.current !== session;
     if (autoPlaced.current && !lookForStill) return;
-    const timer = setTimeout(() => {
-      if (lookForStill) {
-        stillLookedFor.current = session;
-        const stills = editor
-          .getCurrentPageShapes()
-          .filter((shape): shape is CallStillShape =>
-            editor.isShapeOfType(shape, CALL_STILL_SHAPE_TYPE),
-          );
-        const still = reclaimable(stills, contact, Date.now());
-        if (still) {
-          autoPlaced.current = true;
-          return send({ [key]: reclaim(editor, still, session) });
-        }
-      }
-      if (autoPlaced.current || spotsNow.current[key]) return;
-      autoPlaced.current = true;
+    // Where a new joiner goes, clear of the faces and stills already there
+    const placeFresh = (stills: CallStillShape[]) => {
       const spot = rowAround(
         [me],
         editor.getViewportPageBounds().center,
         editor.getZoomLevel(),
       )[key];
-      send({ [key]: clear(spot, Object.values(spotsNow.current)) });
+      const { [key]: _mine, ...others } = spotsNow.current;
+      const taken = [
+        ...Object.values(others),
+        ...stills.map((still) => ({ x: still.x, y: still.y, size: still.props.size })),
+      ];
+      send({ [key]: clear(spot, taken) });
+    };
+    const timer = setTimeout(() => {
+      const stills = editor
+        .getCurrentPageShapes()
+        .filter((shape): shape is CallStillShape =>
+          editor.isShapeOfType(shape, CALL_STILL_SHAPE_TYPE),
+        );
+      if (lookForStill) {
+        stillLookedFor.current = session;
+        const now = Date.now();
+        const still = reclaimable(stills, contact, now);
+        if (still) {
+          autoPlaced.current = true;
+          return send({ [key]: reclaim(editor, still, session) });
+        }
+        const at = spotsNow.current[key];
+        if (at && buriedUnder(stills, contact, at, now)) {
+          autoPlaced.current = true;
+          return placeFresh(stills);
+        }
+      }
+      if (autoPlaced.current || spotsNow.current[key]) return;
+      autoPlaced.current = true;
+      placeFresh(stills);
     }, 800);
     return () => clearTimeout(timer);
   }, [room?.here, me?.key, me?.contact, me?.session, mePlaced, editor, send]);

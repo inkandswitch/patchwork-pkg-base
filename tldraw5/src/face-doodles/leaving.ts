@@ -183,6 +183,35 @@ export function reclaimable(
   return best;
 }
 
+// Whether two faces' circles meet
+function circlesMeet(a: Spot, b: Spot) {
+  const dx = a.x + a.size / 2 - (b.x + b.size / 2);
+  const dy = a.y + a.size / 2 - (b.y + b.size / 2);
+  return Math.hypot(dx, dy) < (a.size + b.size) / 2;
+}
+
+/**
+ * A still of `contact`'s, too old to take back, that their face at `spot`
+ * would sit under (their circles meet), or null. Back after a while, the still
+ * stays as a memory and their face is put fresh beside it.
+ */
+export function buriedUnder(
+  stills: CallStillShape[],
+  contact: string | null | undefined,
+  spot: Spot,
+  now: number,
+): CallStillShape | null {
+  if (!contact) return null;
+  return (
+    stills.find(
+      (still) =>
+        still.props.contact === contact &&
+        Math.abs(now - still.props.leftAt) > RECLAIM_MS &&
+        circlesMeet(spot, { x: still.x, y: still.y, size: still.props.size }),
+    ) ?? null
+  );
+}
+
 /**
  * Takes a still back for the live face `session`: its doodles go back on the
  * face, the still goes, and its spot is where to put the face.
