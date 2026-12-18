@@ -5,14 +5,15 @@
 // leave their name off it (a cursor says it already), and `no-mirror` to show
 // you as everyone else sees you (in a canvas, where you're one of them), not
 // as a mirror shows you. nobody in your call by those, and it's nothing
-import { createSignal, Show } from "solid-js";
+import { createEffect, createRoot, createSignal, onCleanup, Show } from "solid-js";
 import { render } from "solid-js/web";
 import html from "solid-js/html";
 import { call } from "./engine/call.js";
+import { show } from "./engine/shown.js";
 import { Face } from "./ui/ui.js";
 import "./ui/styles.css";
 
-const ASKS = ["peer", "contact", "person", "size", "no-title", "no-mirror"];
+const ASKS = ["peer", "contact", "person", "size", "no-title", "no-mirror", "points"];
 
 export function CallFace(element) {
   const read = () => ({
@@ -22,6 +23,7 @@ export function CallFace(element) {
     size: Number(element.getAttribute("size")) || undefined,
     title: !element.hasAttribute("no-title"),
     mirror: !element.hasAttribute("no-mirror"),
+    points: element.hasAttribute("points"),
   });
   const [asked, setAsked] = createSignal(read());
   const watching = new MutationObserver(() => setAsked(read()));
@@ -38,6 +40,34 @@ export function CallFace(element) {
     // (someone else in another tab is found first)
     return contact && contact === call.me()?.contact ? "me" : null;
   };
+  // on a canvas (`points`), say which video shows them, so its picture can be
+  // kept and its points found. whoever it is, by their join: a new join is a
+  // new session
+  const session = () => {
+    const them = id();
+    if (!them) return null;
+    return call.people().find((person) => person.id === them)?.session ?? null;
+  };
+  const stopShowing = createRoot((disposeRoot) => {
+    createEffect(() => {
+      const { points, mirror } = asked();
+      if (!points) return;
+      const mine = session();
+      if (!mine) return;
+      // Face renders after this, so look once it has
+      let release;
+      let frame = requestAnimationFrame(function look() {
+        const video = element.querySelector("video");
+        if (video) release = show(mine, video, { mirrored: mirror });
+        else frame = requestAnimationFrame(look);
+      });
+      onCleanup(() => {
+        cancelAnimationFrame(frame);
+        release?.();
+      });
+    });
+    return disposeRoot;
+  });
   const dispose = render(
     () => html`<${Show} when=${id} keyed>
       ${(them) => html`<${Face}
@@ -51,6 +81,7 @@ export function CallFace(element) {
   );
   return () => {
     watching.disconnect();
+    stopShowing();
     dispose();
   };
 }
