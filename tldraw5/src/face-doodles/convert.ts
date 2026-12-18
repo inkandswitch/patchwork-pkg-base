@@ -2,8 +2,9 @@
 // stroke is finished, the draw shape is swapped for a face-doodle whose points
 // are kept against the face (see anchor.ts). A live face's doodle goes on the
 // page and follows the face; a still's goes in the still. The swap happens in
-// the same change as the stroke's end, so one undo takes it all away.
-import type { Editor, TLParentId, TLShapeId } from "@tldraw/tldraw";
+// the same change as the stroke's end, under the stroke's history mark, so
+// one undo takes it all away.
+import type { Editor, TLDrawShape, TLParentId, TLShapeId } from "@tldraw/tldraw";
 import type { Person, Spot } from "../call-faces.ts";
 import { anchorOf, DOODLE_VERSION, type Pt } from "./anchor.ts";
 import { livePoints, liveSpots } from "./live.ts";
@@ -55,19 +56,36 @@ export function wantedSessions(doodles: FaceDoodleShape[], toolId: string, peopl
 
 /** Turns pen strokes that start on a face into its doodles. Returns what stops it. */
 export function registerDoodling(editor: Editor): () => void {
+  // The pieces of the stroke going on now that tldraw has finished: it splits
+  // a long stroke into several shapes as it's drawn
+  let pieces: TLShapeId[] = [];
+
   return editor.sideEffects.registerAfterChangeHandler("shape", (prev, next, source) => {
     // (someone else's stroke is theirs to turn)
     if (source !== "user") return;
     if (!editor.isShapeOfType(prev, "draw") || !editor.isShapeOfType(next, "draw")) return;
     if (prev.props.isComplete || !next.props.isComplete) return;
     // Still pointing: tldraw is splitting a long stroke and carries on with
-    // this shape, so it has to stay
-    if (editor.inputs.getIsPointing()) return;
+    // this piece, so it has to stay till the stroke's done
+    if (editor.inputs.getIsPointing()) {
+      pieces.push(next.id);
+      return;
+    }
 
-    const transform = editor.getShapePageTransform(next);
-    const page = transform.applyToPoints(editor.getShapeGeometry(next).vertices);
-    if (page.length === 0) return;
-    const face = faceUnder(page[0], liveSpots.get(), stillSpots(editor));
+    // The whole stroke, in order (an interrupted one's pieces are gone)
+    const ids = [...new Set([...pieces, next.id])];
+    pieces = [];
+    const stroke = ids
+      .map((id) => editor.getShape(id))
+      .filter((shape): shape is TLDrawShape => !!shape && editor.isShapeOfType(shape, "draw"))
+      .map((shape) => ({
+        shape,
+        page: editor.getShapePageTransform(shape).applyToPoints(editor.getShapeGeometry(shape).vertices),
+      }))
+      .filter(({ page }) => page.length > 0);
+    if (stroke.length === 0) return;
+    // (where the stroke began, not where tldraw split it)
+    const face = faceUnder(stroke[0].page[0], liveSpots.get(), stillSpots(editor));
     if (!face) return;
 
     let points: Pt[] | null | undefined;
@@ -93,19 +111,22 @@ export function registerDoodling(editor: Editor): () => void {
     if (!points) return;
     const facePoints = points;
 
-    editor.deleteShapes([next.id]);
-    editor.createShape<FaceDoodleShape>({
-      type: FACE_DOODLE_SHAPE_TYPE,
-      parentId,
-      x: 0,
-      y: 0,
-      props: {
-        version: DOODLE_VERSION,
-        face: face.kind === "live" ? face.session : "",
-        anchors: page.map((p) => anchorOf(toSquare(p), facePoints)),
-        color: next.props.color,
-        size: next.props.size,
-      },
-    });
+    // A doodle a piece
+    editor.deleteShapes(stroke.map(({ shape }) => shape.id));
+    editor.createShapes<FaceDoodleShape>(
+      stroke.map(({ shape, page }) => ({
+        type: FACE_DOODLE_SHAPE_TYPE,
+        parentId,
+        x: 0,
+        y: 0,
+        props: {
+          version: DOODLE_VERSION,
+          face: face.kind === "live" ? face.session : "",
+          anchors: page.map((p) => anchorOf(toSquare(p), facePoints)),
+          color: shape.props.color,
+          size: shape.props.size,
+        },
+      })),
+    );
   });
 }
