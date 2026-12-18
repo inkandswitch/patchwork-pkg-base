@@ -43,7 +43,7 @@ import type { UnixFileEntry } from "@inkandswitch/patchwork-filesystem";
 import { automergeUrlToServiceWorkerUrl } from "@inkandswitch/patchwork-filesystem";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
 import { createRoot } from "react-dom/client";
-import { CallFacesContext, CallFacesLayer } from "./CallFaces.tsx";
+import { CallFacesChrome, CallFacesLayer, CallFacesProvider } from "./CallFaces.tsx";
 import { diffStore, type ShapeDiff } from "./diff.ts";
 import {
   DiffShapeWrapper,
@@ -359,23 +359,24 @@ function TldrawConfiguredCanvas({
   // `useDeletedGhosts`.
   useDeletedGhosts(store, handle, diff);
 
-  // The call's faces, in the canvas, unless the script put its own layer there.
+  // The call's faces, under the shapes (OnTheCanvas), and its buttons in front
+  // (InFrontOfTheCanvas), unless the script put its own layer there.
   // (They render nothing when there's no call package, or no call.)
   const components = useMemo<TLComponents>(
     () => ({
-      InFrontOfTheCanvas: CallFacesLayer,
+      OnTheCanvas: CallFacesLayer,
+      InFrontOfTheCanvas: CallFacesChrome,
       ...(config.components as TLComponents),
     }),
     [config.components],
   );
-  const callFaces = useMemo(() => ({ docUrl, element }), [docUrl, element]);
 
   const fileContext = useMemo(() => ({ handle, element }), [handle, element]);
 
   return (
     <DiffStatusContext.Provider value={statusAtom}>
       <TldrFileContext.Provider value={fileContext}>
-        <CallFacesContext.Provider value={callFaces}>
+        <CallFacesProvider docUrl={docUrl} element={element}>
         <Tldraw
           colorScheme={colorScheme}
           autoFocus
@@ -391,7 +392,7 @@ function TldrawConfiguredCanvas({
         >
           <TldrawInner docUrl={docUrl} element={element} readOnly={readOnly} />
         </Tldraw>
-        </CallFacesContext.Provider>
+        </CallFacesProvider>
       </TldrFileContext.Provider>
     </DiffStatusContext.Provider>
   );

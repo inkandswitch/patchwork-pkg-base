@@ -21,9 +21,11 @@ import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
 import {
   createContext,
   createElement,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -33,7 +35,6 @@ import {
   clear,
   keyed,
   moved,
-  onScreen,
   ringing,
   rowAround,
   sameSpot,
@@ -45,28 +46,28 @@ import {
   type Spot,
 } from "./call-faces.ts";
 
-export const CallFacesContext = createContext<{
+const CallFacesContext = createContext<{
   docUrl: AutomergeUrl;
   element: HTMLElement;
+  state: FacesState;
+  room: RoomState | null;
 } | null>(null);
 
-/** Goes in tldraw's `components.InFrontOfTheCanvas`. */
-export function CallFacesLayer() {
-  const context = useContext(CallFacesContext);
-  if (!context) return null;
-  return <CallFaces {...context} />;
-}
-
-type Changes = Record<string, Spot | null>;
-
-function CallFaces({
+/**
+ * Holds the call's two subscriptions once, for the faces (under the shapes)
+ * and the chrome (in front of them). It wraps `<Tldraw>` rather than going in
+ * `components`, because tldraw mounts those two in different places, and a
+ * context above the editor reaches both. It needs no editor itself.
+ */
+export function CallFacesProvider({
   docUrl,
   element,
+  children,
 }: {
   docUrl: AutomergeUrl;
   element: HTMLElement;
+  children: ReactNode;
 }) {
-  const editor = useEditor();
   // (nothing answers without a call package: NO_FACES it stays)
   const state: FacesState = useSubscribe<any>(
     element,
@@ -79,46 +80,56 @@ function CallFaces({
     { type: "patchwork:call", url: docUrl },
     null,
   );
-  const camera = useValue("camera", () => editor.getCamera(), [editor]);
+  const value = useMemo(
+    () => ({ docUrl, element, state, room }),
+    [docUrl, element, state, room],
+  );
+  return (
+    <CallFacesContext.Provider value={value}>
+      {children}
+    </CallFacesContext.Provider>
+  );
+}
 
+/** Goes in tldraw's `components.OnTheCanvas`: under the shapes, in page space. */
+export function CallFacesLayer() {
+  const context = useContext(CallFacesContext);
+  if (!context) return null;
+  return <CallFaces {...context} />;
+}
+
+/** Goes in tldraw's `components.InFrontOfTheCanvas`: the ring and the put button. */
+export function CallFacesChrome() {
+  const context = useContext(CallFacesContext);
+  if (!context) return null;
+  return <CallFacesButtons {...context} />;
+}
+
+type Changes = Record<string, Spot | null>;
+
+function sendSpots(element: HTMLElement, docUrl: AutomergeUrl, spots: Changes) {
+  element.dispatchEvent(
+    new CustomEvent("patchwork:call", {
+      bubbles: true,
+      composed: true,
+      detail: { action: "place-faces", url: docUrl, spots },
+    }),
+  );
+}
+
+type Context = {
+  docUrl: AutomergeUrl;
+  element: HTMLElement;
+  state: FacesState;
+  room: RoomState | null;
+};
+
+function CallFacesButtons({ docUrl, element, state, room }: Context) {
+  const editor = useEditor();
   const send = useCallback(
-    (spots: Changes) =>
-      element.dispatchEvent(
-        new CustomEvent("patchwork:call", {
-          bubbles: true,
-          composed: true,
-          detail: { action: "place-faces", url: docUrl, spots },
-        }),
-      ),
+    (spots: Changes) => sendSpots(element, docUrl, spots),
     [element, docUrl],
   );
-
-  // What's being dragged now, ahead of what the call has told us, so a face
-  // follows the pointer rather than the round trip.
-  const [pending, setPending] = useState<Record<string, Spot>>({});
-  const dragging = useRef(new Set<string>());
-  // How to stop each drag that's going: the canvas going away (or turning to
-  // another doc) mid-drag stops them, so no listener's left on the window and
-  // nothing's placed from a canvas that's gone.
-  const drags = useRef(new Set<() => void>());
-  useEffect(() => {
-    const now = drags.current;
-    return () => {
-      for (const stop of [...now]) stop();
-    };
-  }, [docUrl, element]);
-  useEffect(() => {
-    // The call has caught up: the answer is what we asked for.
-    setPending((now) => {
-      const keys = Object.keys(now).filter(
-        (key) => !dragging.current.has(key) && sameSpot(now[key], state.spots[key]),
-      );
-      if (!keys.length) return now;
-      const next = { ...now };
-      for (const key of keys) delete next[key];
-      return next;
-    });
-  }, [state.spots]);
 
   // Your face, put on the canvas once you're in the call that's on it. A
   // moment after joining, so the layout the call already has is heard first.
@@ -197,12 +208,70 @@ function CallFaces({
   const left = unplaced(state).filter(
     (person) => !room?.here || (person.me && autoPlaced.current),
   );
-  const placed = state.people.filter((person) => state.spots[person.key]);
 
   const putOnCanvas = () => {
     const bounds = editor.getViewportPageBounds();
     send(rowAround(left, bounds.center, editor.getZoomLevel()));
   };
+
+  return (
+    <>
+      {ring}
+      {!ring && left.length > 0 && (
+        <button
+          type="button"
+          className="tldraw5-call-put"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={putOnCanvas}
+        >
+          {left.length === 1
+            ? left[0].me
+              ? "Put your face on the canvas"
+              : `Put ${left[0].name || "a face"} on the canvas`
+            : `Put ${left.length} faces on the canvas`}
+        </button>
+      )}
+    </>
+  );
+}
+
+function CallFaces({ docUrl, element, state }: Context) {
+  const editor = useEditor();
+  const zoom = useValue("zoom", () => editor.getZoomLevel(), [editor]);
+  const send = useCallback(
+    (spots: Changes) => sendSpots(element, docUrl, spots),
+    [element, docUrl],
+  );
+
+  // What's being dragged now, ahead of what the call has told us, so a face
+  // follows the pointer rather than the round trip.
+  const [pending, setPending] = useState<Record<string, Spot>>({});
+  const dragging = useRef(new Set<string>());
+  // How to stop each drag that's going: the canvas going away (or turning to
+  // another doc) mid-drag stops them, so no listener's left on the window and
+  // nothing's placed from a canvas that's gone.
+  const drags = useRef(new Set<() => void>());
+  useEffect(() => {
+    const now = drags.current;
+    return () => {
+      for (const stop of [...now]) stop();
+    };
+  }, [docUrl, element]);
+  useEffect(() => {
+    // The call has caught up: the answer is what we asked for.
+    setPending((now) => {
+      const keys = Object.keys(now).filter(
+        (key) => !dragging.current.has(key) && sameSpot(now[key], state.spots[key]),
+      );
+      if (!keys.length) return now;
+      const next = { ...now };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  }, [state.spots]);
+
+  if (!state.here) return null;
+  const placed = state.people.filter((person) => state.spots[person.key]);
 
   const drag = (
     event: ReactPointerEvent,
@@ -262,24 +331,8 @@ function CallFaces({
 
   return (
     <>
-      {ring}
-      {!ring && left.length > 0 && (
-        <button
-          type="button"
-          className="tldraw5-call-put"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={putOnCanvas}
-        >
-          {left.length === 1
-            ? left[0].me
-              ? "Put your face on the canvas"
-              : `Put ${left[0].name || "a face"} on the canvas`
-            : `Put ${left.length} faces on the canvas`}
-        </button>
-      )}
       {placed.map((person) => {
         const spot = pending[person.key] ?? state.spots[person.key];
-        const at = onScreen(spot, camera);
         return (
           <div
             key={person.key}
@@ -304,17 +357,20 @@ function CallFaces({
               send({ [person.key]: next });
             }}
             style={{
-              left: at.left,
-              top: at.top,
-              width: at.size,
-              height: at.size,
+              left: spot.x,
+              top: spot.y,
+              width: spot.size,
+              height: spot.size,
             }}
             onPointerDown={(event) => drag(event, person, "move")}
           >
             {createElement("patchwork-view", {
               component: "call-face",
               person: person.id,
-              size: String(Math.round(at.size)),
+              // (for the video's resolution, not its layout: what you see)
+              size: String(Math.round(spot.size * zoom)),
+              // tells the call this face is on a canvas, so it tracks its points
+              points: "",
               // you, as everyone else in the canvas sees you
               "no-mirror": person.me ? "" : undefined,
             })}
