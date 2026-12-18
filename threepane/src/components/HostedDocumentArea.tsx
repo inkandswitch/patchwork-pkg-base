@@ -60,6 +60,7 @@ export function HostedDocumentArea(props: HostedDocumentAreaProps) {
       isLeftCollapsed: props.isLeftCollapsed(),
       initialRightWidth: props.initialRightWidth(),
       initialRightCollapsed: props.initialRightCollapsed(),
+      minimal: !!props.minimal?.(),
     } satisfies DocumentAreaProps)
   );
 
@@ -87,6 +88,7 @@ interface DocumentAreaProps {
   isLeftCollapsed?: boolean;
   initialRightWidth?: number;
   initialRightCollapsed?: boolean;
+  minimal?: boolean;
 }
 
 function parseProps(script: HTMLScriptElement | null): DocumentAreaProps {
@@ -143,6 +145,7 @@ export function mountDocumentArea(element: HTMLElement): () => void {
           isLeftCollapsed={() => p.isLeftCollapsed ?? false}
           initialRightWidth={() => p.initialRightWidth ?? DEFAULT_SIDEBAR_WIDTH}
           initialRightCollapsed={() => p.initialRightCollapsed ?? false}
+          minimal={() => p.minimal ?? false}
         />
       </div>
     ),

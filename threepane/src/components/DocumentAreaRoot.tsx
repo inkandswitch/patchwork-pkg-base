@@ -63,6 +63,11 @@ export interface DocumentAreaInputs {
   /** Seed values for the document-area-local right-sidebar state. */
   initialRightWidth: Accessor<number>;
   initialRightCollapsed: Accessor<boolean>;
+  /**
+   * Only the main document's view (`&display=minimal`): no top bar, no context
+   * sidebar. The doc's providers (drafts, comments, focus) still go round it.
+   */
+  minimal?: Accessor<boolean>;
 }
 
 export interface DocumentAreaRootProps extends DocumentAreaInputs {
@@ -155,16 +160,19 @@ export function DocumentAreaRoot(props: DocumentAreaRootProps) {
 
   return (
     <>
-      {/* above the per-document remount, so a doc switch doesn't drop it */}
-      <CallVideoOpener
-        selected={selectedContextToolId}
-        select={setSelectedContextToolId}
-        isCollapsed={isRightSidebarCollapsed}
-        open={(toolId) => {
-          setSelectedContextToolId(toolId);
-          setIsRightSidebarCollapsed(false);
-        }}
-      />
+      {/* above the per-document remount, so a doc switch doesn't drop it.
+          (not when minimal: there's no sidebar to show the call's video in) */}
+      <Show when={!props.minimal?.()}>
+        <CallVideoOpener
+          selected={selectedContextToolId}
+          select={setSelectedContextToolId}
+          isCollapsed={isRightSidebarCollapsed}
+          open={(toolId) => {
+            setSelectedContextToolId(toolId);
+            setIsRightSidebarCollapsed(false);
+          }}
+        />
+      </Show>
       <Show when={props.selectedDocUrl()} keyed>
         {(docUrl) => (
           <patchwork-view
@@ -187,6 +195,7 @@ export function DocumentAreaRoot(props: DocumentAreaRootProps) {
                   isRightSidebarCollapsed={isRightSidebarCollapsed}
                   setIsRightSidebarCollapsed={setIsRightSidebarCollapsed}
                   rightSidebarWidth={rightSidebarWidth}
+                  minimal={props.minimal}
                   handleMouseDown={sidebarResize.handleMouseDown}
                   handleToggleClick={sidebarResize.handleToggleClick}
                   selectedContextToolId={selectedContextToolId}
@@ -232,7 +241,9 @@ function DraftDocumentArea(props: {
   handleToggleClick: (e: MouseEvent) => void;
   selectedContextToolId: Accessor<string | undefined>;
   setSelectedContextToolId: (id: string) => void;
+  minimal?: Accessor<boolean>;
 }) {
+  const minimal = () => !!props.minimal?.();
   // The context sidebar exists only if something is tagged `context-tool`, or
   // was added to it by hand.
   const hasContext = useContextLane(props.contextLane).exists;
@@ -311,19 +322,24 @@ function DraftDocumentArea(props: {
                     props.setIsRightSidebarCollapsed(false);
                   }}
                 />
-                <div class="frame__main-column">
+                <div
+                  class="frame__main-column"
+                  data-display={minimal() ? "minimal" : undefined}
+                >
                   <div class="frame__doc-column">
-                    <FrameTopBar
-                      docUrl={props.selectedDocUrl}
-                      toolSlots={props.doctitleSlots}
-                      hiddenTools={props.doctitleHidden}
-                      isLeftCollapsed={props.isLeftCollapsed}
-                      hasContext={hasContext}
-                      isRightCollapsed={props.isRightSidebarCollapsed}
-                      onToggleRight={() =>
-                        props.setIsRightSidebarCollapsed((v) => !v)
-                      }
-                    />
+                    <Show when={!minimal()}>
+                      <FrameTopBar
+                        docUrl={props.selectedDocUrl}
+                        toolSlots={props.doctitleSlots}
+                        hiddenTools={props.doctitleHidden}
+                        isLeftCollapsed={props.isLeftCollapsed}
+                        hasContext={hasContext}
+                        isRightCollapsed={props.isRightSidebarCollapsed}
+                        onToggleRight={() =>
+                          props.setIsRightSidebarCollapsed((v) => !v)
+                        }
+                      />
+                    </Show>
 
                     {/* where the call's stage goes: data-call-stage */}
                     <div class="main-area" data-call-stage>
@@ -342,7 +358,7 @@ function DraftDocumentArea(props: {
                     </div>
                   </div>
 
-                  <Show when={hasContext()}>
+                  <Show when={hasContext() && !minimal()}>
                     <ContextSidebar
                       selectedToolId={props.selectedContextToolId}
                       setSelectedToolId={props.setSelectedContextToolId}
