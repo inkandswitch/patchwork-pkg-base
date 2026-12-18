@@ -3,6 +3,7 @@ export const plugins = [
     type: "patchwork:datatype",
     id: "patternwitch",
     name: "PatternWitch",
+    description: "A colourwork pattern drawn on a grid of cells with a palette of two to six colours, such as a knitting or cross-stitch chart.",
     icon: "Grid3x3",
     async load() {
       return (await import("./datatype.js")).PatternWitchDatatype;

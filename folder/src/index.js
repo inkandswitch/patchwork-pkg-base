@@ -3,6 +3,7 @@ export const plugins = [
     type: 'patchwork:datatype',
     id: 'folder',
     name: 'Folder',
+    description: 'A folder that holds other documents, to organise a project.',
     icon: 'Folder',
     async load() {
       const { FolderDatatype } = await import('./datatype.js');

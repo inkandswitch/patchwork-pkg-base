@@ -19,6 +19,7 @@ export const plugins = [
     type: "patchwork:datatype",
     id: "tldraw5",
     name: "tldraw",
+    description: "A freeform tldraw whiteboard for sketches, diagrams and drawings.",
     icon: "PenLine",
     async load() {
       return (await import("./datatype.ts")).datatype;
