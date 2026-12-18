@@ -66,6 +66,21 @@ export function anchorOf(p: Pt, points: Pt[]): Anchor {
   return [-1, (dx * across.x + dy * across.y) / width, (dx * down.x + dy * down.y) / width];
 }
 
+/**
+ * Whether `anchor` is one this version can place: three finite numbers, on
+ * the head (-1) or on a triangle the mesh has. A peer's doodle is checked
+ * with it before it's placed, so a bad one draws nothing rather than throws.
+ */
+export function isAnchor(anchor: unknown): anchor is Anchor {
+  if (!Array.isArray(anchor) || anchor.length !== 3) return false;
+  if (!anchor.every((n) => typeof n === "number" && Number.isFinite(n))) return false;
+  const [t] = anchor;
+  return t === -1 || (Number.isInteger(t) && t >= 0 && t < TRIANGLES.length);
+}
+
+/** How many points a face needs for anchors to be placed on it (the mesh's; mediapipe's 478 add the irises) */
+export const FACE_POINTS = 468;
+
 export function placeAnchor(anchor: Anchor, points: Pt[]): Pt {
   const [t, a, b] = anchor;
   if (t < 0) {
