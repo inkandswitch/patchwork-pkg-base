@@ -461,7 +461,9 @@ type `patchwork:call-effect`. Someone picks it from the "effects" part of the
 control panel's menu, and everyone in the call sees it on their video: it's
 drawn on your camera before it's sent. It's only offered in browsers that can
 (Chrome and Edge: Firefox and Safari have no `MediaStreamTrackProcessor`).
-`call-cat-ears/` is the reference. The design is in
+`example-plugins/cat-ears/` is the reference: a package of its own (`pnpm
+install && pnpm build` in it), which the repo's scripts don't build or publish.
+The design is in
 `docs/superpowers/specs/2026-11-17-call-effects-design.md`.
 
 ```js

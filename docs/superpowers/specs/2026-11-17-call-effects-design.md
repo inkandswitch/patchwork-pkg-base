@@ -2,7 +2,7 @@
 
 Video effects for the `call` package that other packages can contribute as
 plugins. Someone in a call turns one on, and everyone else sees it on their
-video. Cat ears (`call-cat-ears/`) are the first.
+video. Cat ears (`call/example-plugins/cat-ears/`) are the first.
 
 ## what it has to do
 
@@ -182,7 +182,7 @@ Every failure ends with the raw camera going out and a line in the call's
 
 ## what's tested
 
-Pure parts with vitest: placing ears from landmarks (`call-cat-ears`),
+Pure parts with vitest: placing ears from landmarks (`call/example-plugins/cat-ears`),
 easing landmarks, the registry lookup and url resolving, settings, and the
 off path (the raw camera track is what's in the senders). The pipeline is
 tested with a fake worker and fake processor/generator. The worker, MediaPipe
