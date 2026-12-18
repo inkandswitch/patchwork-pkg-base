@@ -10,8 +10,11 @@
 // video's sent and wanted (less, on a bad network or a low battery). with
 // nothing to show, it takes no room (data-sidebar-size: none). the menu's a
 // list of each setting as it is, and each opens to its choices (any number of
-// mics and cameras), with a way back
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+// mics and cameras), with a way back.
+//
+// with the attribute fallback, it's for where a frame may have no sidebar
+// (tldraw's canvas, in front): it's there only while no other panel is
+import { createEffect, createRoot, createSignal, For, onCleanup, Show } from "solid-js";
 import { render } from "solid-js/web";
 import html from "solid-js/html";
 import { openDocument } from "@inkandswitch/patchwork-elements";
@@ -35,6 +38,7 @@ import {
   stopScreen,
 } from "./engine/call.js";
 import { download, DOWNLOAD_BYTES, NOISE } from "./engine/noise.js";
+import { lasting } from "./engine/lasting.js";
 import { PREFER, QUALITY } from "./engine/sizes.js";
 import * as effects from "./engine/effects.js";
 import { download as faceModel } from "./engine/landmarks.js";
@@ -45,17 +49,28 @@ import { icon } from "./ui/icons.js";
 import { canPip, closePip, openPip, pipOpen } from "./ui/pip.js";
 import "./ui/styles.css";
 
+// how many panels there are that aren't fallbacks
+const others = lasting("patchwork-call:panels", () =>
+  createRoot(() => {
+    const [count, setCount] = createSignal(0);
+    return { count, setCount };
+  }),
+);
+
 export function CallControlPanel(element) {
-  const showing = () => !!call.get() || call.rooms().length > 0 || !!call.problem();
-  // every call on screen is joined from here, so nothing else need ring
-  const unanswer = holdAnswering("*");
+  const fallback = element.hasAttribute("fallback");
+  if (!fallback) others.setCount((n) => n + 1);
+  const here = () => !fallback || others.count() === 0;
+  const showing = () => here() && (!!call.get() || call.rooms().length > 0 || !!call.problem());
   const dispose = render(() => {
     createEffect(() => (element.dataset.sidebarSize = showing() ? "fit" : "none"));
-    return html`<${Panel} element=${element} />`;
+    // every call on screen is joined from here, so nothing else need ring
+    createEffect(() => here() && onCleanup(holdAnswering("*")));
+    return html`<${Show} when=${here}><${Panel} element=${element} /><//>`;
   }, element);
   return () => {
-    unanswer();
     dispose();
+    if (!fallback) others.setCount((n) => n - 1);
     element.dataset.sidebarSize = "none";
   };
 }

@@ -33,6 +33,72 @@ test("it's the way to join any call on screen, while it's there", () => {
   stop = CallControlPanel(element);
 });
 
+describe("a fallback, for where nothing else shows one", () => {
+  let other, stopOther;
+  const fallback = () => {
+    other = parent.appendChild(document.createElement("div"));
+    other.setAttribute("fallback", "");
+    stopOther = CallControlPanel(other);
+  };
+  afterEach(() => {
+    stopOther?.();
+    other?.remove();
+    stopOther = other = undefined;
+  });
+  const onScreen = async () => {
+    const url = generateAutomergeUrl();
+    engine.hearRoom(url, { onScreen: true });
+    await settle();
+    here(handles.get(url));
+    return url;
+  };
+
+  test("with another panel showing, it shows nothing and takes no room", async () => {
+    fallback();
+    await onScreen();
+    expect(element.dataset.sidebarSize).toBe("fit");
+    expect(other.dataset.sidebarSize).toBe("none");
+    expect(other.querySelector("button")).toBe(null);
+  });
+
+  test("with none, it's the panel, and the way to join", async () => {
+    stop();
+    stop = () => {};
+    fallback();
+    const url = await onScreen();
+    expect(other.dataset.sidebarSize).toBe("fit");
+    expect(other.textContent).toContain("ana on a call");
+    expect(engine.answered(url)).toBe(true);
+    stopOther();
+    stopOther = undefined;
+    expect(engine.answered(url)).toBe(false);
+  });
+
+  test("it steps in when the other goes, and back out when it comes", async () => {
+    fallback();
+    await onScreen();
+    stop();
+    expect(other.dataset.sidebarSize).toBe("fit");
+    stop = CallControlPanel(element);
+    expect(other.dataset.sidebarSize).toBe("none");
+    expect(other.querySelector("button")).toBe(null);
+  });
+
+  test("two fallbacks with nothing else: both show (each has only the other's say)", async () => {
+    stop();
+    stop = () => {};
+    fallback();
+    const second = parent.appendChild(document.createElement("div"));
+    second.setAttribute("fallback", "");
+    const stopSecond = CallControlPanel(second);
+    await onScreen();
+    expect(other.dataset.sidebarSize).toBe("fit");
+    expect(second.dataset.sidebarSize).toBe("fit");
+    stopSecond();
+    second.remove();
+  });
+});
+
 describe("its size", () => {
   test("no room at all till there's a call to show", async () => {
     expect(element.dataset.sidebarSize).toBe("none");
