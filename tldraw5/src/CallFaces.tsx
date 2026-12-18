@@ -63,6 +63,7 @@ import {
   allDoodles,
   buriedUnder,
   keepFace,
+  mine,
   orphans,
   reclaim,
   reclaimable,
@@ -219,6 +220,30 @@ function CallFacesButtons({ docUrl, element, state, room }: Context) {
     }, 800);
     return () => clearTimeout(timer);
   }, [room?.here, me?.key, me?.contact, me?.session, mePlaced, editor, send]);
+
+  // Kept while you were away but never gone: your screen lost the call a
+  // while (the network, a sleep) and the others kept your face and took your
+  // spot off. The call takes you back with the same session, not as a join,
+  // so it's looked for whenever your spot's gone: a still of your session now
+  // is yours to take back, however old it is.
+  const myStill = useValue(
+    "my still",
+    () =>
+      mine(
+        editor
+          .getCurrentPageShapes()
+          .filter((shape): shape is CallStillShape =>
+            editor.isShapeOfType(shape, CALL_STILL_SHAPE_TYPE),
+          ),
+        me?.session,
+      ),
+    [editor, me?.session],
+  );
+  useEffect(() => {
+    if (!state.here || !me?.session || mePlaced || !myStill) return;
+    autoPlaced.current = true;
+    send({ [me.key]: reclaim(editor, myStill, me.session) });
+  }, [state.here, me?.key, me?.session, mePlaced, myStill, editor, send]);
 
   const ring = ringing(room) ? (
     <button

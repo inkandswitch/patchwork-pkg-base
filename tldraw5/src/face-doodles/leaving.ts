@@ -204,6 +204,20 @@ export function reclaimable(
   return best;
 }
 
+/**
+ * The still of a leaving of `session`, your session now, or null. Someone kept
+ * you while your screen had lost them (a dropped network, a sleep), but you
+ * never left: the call takes you back with the same session, so you take the
+ * still back too, however old it is.
+ */
+export function mine(
+  stills: CallStillShape[],
+  session: string | null | undefined,
+): CallStillShape | null {
+  if (!session) return null;
+  return stills.find((still) => still.props.leave === session) ?? null;
+}
+
 // Whether two faces' circles meet
 function circlesMeet(a: Spot, b: Spot) {
   const dx = a.x + a.size / 2 - (b.x + b.size / 2);
