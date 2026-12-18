@@ -57,7 +57,11 @@ import {
   getDefaultToolId,
   makeShapeId,
 } from "./PatchworkDocShape.tsx";
-import { FaceDoodleShapeUtil, shapeVisibility } from "./face-doodles/FaceDoodleShape.tsx";
+import {
+  FaceDoodleShapeUtil,
+  keepPointlessUnselected,
+  shapeVisibility,
+} from "./face-doodles/FaceDoodleShape.tsx";
 import { CallStillShapeUtil } from "./face-doodles/CallStillShape.tsx";
 import { registerDoodling } from "./face-doodles/convert.ts";
 import {
@@ -582,6 +586,9 @@ function TldrawInner(props: {
 
     // A pen stroke that starts on a call face becomes a doodle of that face.
     const stopDoodling = registerDoodling(editor);
+    // And a doodle no one can see (its face lost) can't be selected, even by
+    // select all, so Delete can't take it.
+    const stopUnselecting = keepPointlessUnselected(editor);
 
     // Override the tldraw paste handler to avoid "could not migrate content"
     // errors when pasting from newer tldraw versions (e.g. tldraw.com may
@@ -634,6 +641,7 @@ function TldrawInner(props: {
     return () => {
       editor.off("change", onChange);
       stopDoodling();
+      stopUnselecting();
     };
   }, [editor, props.readOnly]);
   return null;

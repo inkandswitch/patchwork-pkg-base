@@ -3,7 +3,13 @@ import { Editor, createShapeId, createTLStore, defaultShapeUtils, type TLShapeId
 import { CANONICAL } from "./canonical.test-fixture";
 import { anchorOf, DOODLE_VERSION, type Anchor, type Pt } from "./anchor";
 import { livePoints, liveSpots, setLive } from "./live";
-import { FaceDoodleShapeUtil, doodlePoints, shapeVisibility, type FaceDoodleShape } from "./FaceDoodleShape";
+import {
+  FaceDoodleShapeUtil,
+  doodlePoints,
+  keepPointlessUnselected,
+  shapeVisibility,
+  type FaceDoodleShape,
+} from "./FaceDoodleShape";
 import { CallStillShapeUtil } from "./CallStillShape";
 
 const M = CANONICAL;
@@ -137,6 +143,35 @@ describe("a doodle with no points is hidden", () => {
     const id = doodle({ face: "" }, parent);
     expect(editor.isShapeHidden(id)).toBe(true);
     expect(editor.isShapeHidden(parent)).toBe(false);
+  });
+});
+
+describe("a doodle with no points can't be selected", () => {
+  let stop: () => void;
+  beforeEach(() => (stop = keepPointlessUnselected(editor)));
+  afterEach(() => stop());
+
+  test("select all takes the rectangle, not the doodle no one can see", () => {
+    const rectangle = createShapeId();
+    editor.createShape({ id: rectangle, type: "geo", x: 10, y: 10, props: { w: 50, h: 50 } });
+    doodle({ face: "s" });
+    setLive({ s: null }, {});
+    editor.selectAll();
+    expect(editor.getSelectedShapeIds()).toEqual([rectangle]);
+  });
+
+  test("a doodle on a face it's drawn on can be", () => {
+    const id = doodle({ face: "s" });
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    editor.selectAll();
+    expect(editor.getSelectedShapeIds()).toEqual([id]);
+  });
+
+  test("stopped, it lets them be", () => {
+    stop();
+    const id = doodle({ face: "s" });
+    editor.selectAll();
+    expect(editor.getSelectedShapeIds()).toEqual([id]);
   });
 });
 
