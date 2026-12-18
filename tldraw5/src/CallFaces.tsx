@@ -331,7 +331,10 @@ function CallFaces({
             <span
               className="tldraw5-call-face-size"
               role="presentation"
-              onPointerDown={(event) => drag(event, person, "size")}
+onPointerDown={(event) => {
+                event.stopPropagation();
+                drag(event, person, "size");
+              }}
             />
           </div>
         );
