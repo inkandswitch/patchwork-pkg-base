@@ -27,3 +27,14 @@ export function positionOf(objectPosition) {
   if (parts.length < 2) return [0.5, 0.5];
   return parts.slice(0, 2).map((part) => parseFloat(part) / 100);
 }
+
+/** where object-fit: cover puts the video in a box of any shape: a video pixel
+ *  (vx, vy) shows at box pixel (x + vx * scale, y + vy * scale) */
+export function coverOf({ videoWidth, videoHeight, boxWidth, boxHeight, position: [px, py] }) {
+  const scale = Math.max(boxWidth / videoWidth, boxHeight / videoHeight);
+  return {
+    scale,
+    x: (boxWidth - videoWidth * scale) * px,
+    y: (boxHeight - videoHeight * scale) * py,
+  };
+}
