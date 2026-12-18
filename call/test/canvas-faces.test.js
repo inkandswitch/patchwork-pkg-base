@@ -374,16 +374,39 @@ describe("who's who", () => {
       expect(heard).toEqual([{ session: "0000-them", key: "0000-them", how: "hang-up" }]);
     });
 
-    test("someone not heard from is dropped", async () => {
+    test("someone not heard from, while others are, is dropped", async () => {
       vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
       try {
         await engine.join(roomUrl);
         const contact = generateAutomergeUrl();
         they("0000-them", { contact });
+        they("0000-still");
+        const heard = [];
+        engine.onLeaving((leaving) => heard.push(leaving));
+        for (let i = 0; i < 6; i++) {
+          vi.advanceTimersByTime(5000);
+          they("0000-still");
+        }
+        expect(heard).toEqual([{ session: "0000-them", key: contact, how: "drop" }]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test("everyone not heard from at once is lost: it's likely you who's gone", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+      try {
+        await engine.join(roomUrl);
+        const contact = generateAutomergeUrl();
+        they("0000-them", { contact });
+        they("0000-also");
         const heard = [];
         engine.onLeaving((leaving) => heard.push(leaving));
         vi.advanceTimersByTime(30000);
-        expect(heard).toEqual([{ session: "0000-them", key: contact, how: "drop" }]);
+        expect(heard).toEqual([
+          { session: "0000-them", key: contact, how: "lost" },
+          { session: "0000-also", key: "0000-also", how: "lost" },
+        ]);
       } finally {
         vi.useRealTimers();
       }

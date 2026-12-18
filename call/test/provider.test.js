@@ -442,10 +442,8 @@ describe("the points of faces, and who left", () => {
     unsubscribe();
   });
 
-  test("not the keeper, no onLeft", async () => {
-    const canvas = generateAutomergeUrl();
-    const { lefts, unsubscribe } = subscription(canvas);
-    await settle();
+  // a call with them in it, who show `faces`
+  const withThem = async (faces) => {
     const room = generateAutomergeUrl();
     await engine.join(room);
     vi.stubGlobal(
@@ -471,14 +469,35 @@ describe("the points of faces, and who left", () => {
         close() {}
       },
     );
-    here(room, "0000-them");
+    handles.get(room).emit({ [KEY]: "here", from: "0000-them", who: { name: "ana" }, faces });
     await settle();
     expect(engine.call.peers().map((peer) => peer.id)).toEqual(["0000-them"]);
     vi.spyOn(engine.call, "spots").mockReturnValue({ "0000-them": { x: 1, y: 2, size: 3 } });
-    // they hang up: only they keep their own face
+    return room;
+  };
+
+  test("not the keeper, no onLeft", async () => {
+    const canvas = generateAutomergeUrl();
+    const { lefts, unsubscribe } = subscription(canvas);
+    await settle();
+    const room = await withThem([canvas]);
+    // they hang up showing the canvas: only they keep their own face
     handles.get(room).emit({ [KEY]: "bye", from: "0000-them" });
     await settle();
     expect(lefts).toEqual([]);
+    unsubscribe();
+  });
+
+  test("a hang-up from a screen not showing the canvas is kept by the lowest showing it", async () => {
+    const canvas = generateAutomergeUrl();
+    const { lefts, unsubscribe } = subscription(canvas);
+    await settle();
+    const room = await withThem([]);
+    handles.get(room).emit({ [KEY]: "bye", from: "0000-them" });
+    await settle();
+    expect(mocks.lastFrame).toHaveBeenCalledWith("0000-them");
+    expect(lefts).toHaveLength(1);
+    expect(lefts[0]).toMatchObject({ key: "0000-them", session: "0000-them", spot: { x: 1, y: 2, size: 3 } });
     unsubscribe();
   });
 
