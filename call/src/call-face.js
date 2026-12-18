@@ -1,9 +1,10 @@
 // one person's face in your call, for anywhere: lattice puts one on each
 // cursor. who it's of is said on its element, as attributes: `peer` (their
 // tab, as presence knows it) and/or `contact` (who they are), or `person`
-// (their id in the call, or "me": yourself), `size` (px), and `no-title` to
-// leave their name off it (a cursor says it already). nobody in your call by
-// those, and it's nothing
+// (their id in the call, or "me": yourself), `size` (px), `no-title` to
+// leave their name off it (a cursor says it already), and `no-mirror` to show
+// you as everyone else sees you (in a canvas, where you're one of them), not
+// as a mirror shows you. nobody in your call by those, and it's nothing
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import html from "solid-js/html";
@@ -11,7 +12,7 @@ import { call } from "./engine/call.js";
 import { Face } from "./ui/ui.js";
 import "./ui/styles.css";
 
-const ASKS = ["peer", "contact", "person", "size", "no-title"];
+const ASKS = ["peer", "contact", "person", "size", "no-title", "no-mirror"];
 
 export function CallFace(element) {
   const read = () => ({
@@ -20,6 +21,7 @@ export function CallFace(element) {
     person: element.getAttribute("person") ?? "",
     size: Number(element.getAttribute("size")) || undefined,
     title: !element.hasAttribute("no-title"),
+    mirror: !element.hasAttribute("no-mirror"),
   });
   const [asked, setAsked] = createSignal(read());
   const watching = new MutationObserver(() => setAsked(read()));
@@ -38,7 +40,12 @@ export function CallFace(element) {
   };
   const dispose = render(
     () => html`<${Show} when=${id} keyed>
-      ${(them) => html`<${Face} id=${them} size=${() => asked().size} title=${() => asked().title} />`}
+      ${(them) => html`<${Face}
+        id=${them}
+        size=${() => asked().size}
+        title=${() => asked().title}
+        mirror=${() => asked().mirror}
+      />`}
     <//>`,
     element,
   );

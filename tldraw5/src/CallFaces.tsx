@@ -315,6 +315,8 @@ function CallFaces({
               component: "call-face",
               person: person.id,
               size: String(Math.round(at.size)),
+              // you, as everyone else in the canvas sees you
+              "no-mirror": person.me ? "" : undefined,
             })}
             <button
               type="button"

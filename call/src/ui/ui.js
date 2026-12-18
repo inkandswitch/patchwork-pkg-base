@@ -93,6 +93,7 @@ export function Face(props) {
     data-call-id=${() => props.id}
     data-shape=${() => props.shape ?? "round"}
     data-mine=${() => (mine() ? "" : undefined)}
+    data-unmirrored=${() => (props.mirror === false ? "" : undefined)}
     data-camera=${() => (stream() ? "" : undefined)}
     data-connecting=${() => (!mine() && person()?.connection !== "connected" ? "" : undefined)}
     data-speaking=${() => ((mine() ? call.get()?.speaking : person()?.speaking) ? "" : undefined)}
