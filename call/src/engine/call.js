@@ -813,6 +813,8 @@ export async function join(url, { video = false } = {}) {
 export function hangUp({ rejoin = false } = {}) {
   const now = live.session;
   if (!now) return;
+  // heard first, while your camera's still on to be kept
+  leaving({ session: now.id, key: call.personKey("me"), how: rejoin === true ? "page" : "hang-up" });
   now.dead = true;
   live.session = null;
   if (rejoin === true) leavingCall();
@@ -826,7 +828,7 @@ export function hangUp({ rejoin = false } = {}) {
   placing.setLayout(null);
   now.room.off(now.onMessage);
   try {
-    now.room.send({ [KEY]: "bye", from: now.id });
+    now.room.send({ [KEY]: "bye", from: now.id, rejoin: rejoin === true });
   } catch {}
   for (const id of [...now.peers.keys()]) drop(id, now);
   now.stopFace?.();
@@ -1243,13 +1245,23 @@ export const call = {
     if (!state.call) return [];
     const me = call.me();
     const all = [
-      { key: call.personKey("me"), id: "me", name: me?.name ?? "", colour: me?.colour ?? "", me: true },
+      {
+        key: call.personKey("me"),
+        id: "me",
+        name: me?.name ?? "",
+        colour: me?.colour ?? "",
+        me: true,
+        contact: me?.contact || null,
+        session: state.call.id,
+      },
       ...call.peers().map((peer) => ({
         key: call.personKey(peer.id),
         id: peer.id,
         name: peer.name ?? "",
         colour: peer.colour ?? "",
         me: false,
+        contact: peer.contact || null,
+        session: peer.id,
       })),
     ];
     const seen = new Set();
@@ -1578,6 +1590,8 @@ const about = () => ({
   face: state.call?.camera ? (state.call.face ?? null) : null,
   // where faces are placed, once something's placed them (layout.js)
   layout: live.session.layout?.url() ?? undefined,
+  // the canvases you're showing faces on
+  faces: Object.keys(placing.shown()).filter((room) => placing.shown()[room] > 0),
 });
 
 // ── between just the two of you ─────────────────────────────────────────
@@ -1641,10 +1655,32 @@ export function onBye(fn) {
   return () => byes.delete(fn);
 }
 
+// whoever's leaving, and how: "hang-up", "page" (it's going, and may be
+// back soon) or "drop" (not heard from). said before they're forgotten, so
+// what's known of them is still there to ask
+const leavings = new Set();
+/** hear `fn({session, key, how})` as anyone in your call leaves, you too, till what this returns is called */
+export function onLeaving(fn) {
+  leavings.add(fn);
+  return () => leavings.delete(fn);
+}
+function leaving(who) {
+  for (const heard of leavings) {
+    try {
+      heard(who);
+    } catch (error) {
+      console.warn("call: something hearing a leaving failed", error);
+    }
+  }
+}
+
 function forgetGone() {
   const now = Date.now();
   for (const [id, peer] of live.session?.peers ?? []) {
-    if (now - peer.heard > GONE_AFTER) drop(id);
+    if (now - peer.heard > GONE_AFTER) {
+      leaving({ session: id, key: call.personKey(id), how: "drop" });
+      drop(id);
+    }
   }
 }
 
@@ -1667,6 +1703,7 @@ function onMessage(event) {
       return onHere(from, peer, message);
     case "bye":
       for (const heard of byes) heard(state.peers[from] ?? { id: from });
+      leaving({ session: from, key: call.personKey(from), how: message.rejoin === true ? "page" : "hang-up" });
       return drop(from);
     case "face":
       return showPeer(from, { face: faceFrom(message.face) });
@@ -1708,6 +1745,7 @@ function onHere(from, tab, message) {
     camera: !!message.camera,
     face: faceFrom(message.face),
     screen: !!message.screen,
+    faces: Array.isArray(message.faces) ? message.faces.filter((room) => typeof room === "string") : [],
   };
   if (peer) {
     peer.heard = Date.now();
