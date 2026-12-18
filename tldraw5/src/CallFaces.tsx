@@ -8,6 +8,13 @@
 // call writes it into the layout doc it shares with everyone else in the call.
 // With no call package, nothing answers, `here` stays false, and this renders
 // nothing.
+//
+// It also hears the call on this doc's own room (`patchwork:call`). While
+// there's one you're not in and nothing else shows a way to join it (a phone
+// button in a title bar, the call's sidebar), the canvas rings. Once you're in
+// it, your face is put on the canvas, without asking (each of you puts your
+// own, so no two people fight over one face; take it off and it stays off till
+// you join again).
 import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
 import { useEditor, useValue } from "@tldraw/tldraw";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
@@ -23,14 +30,17 @@ import {
 } from "react";
 import {
   NO_FACES,
+  clear,
   moved,
   onScreen,
+  ringing,
   rowAround,
   sameSpot,
   sized,
   unplaced,
   type FacesState,
   type Person,
+  type RoomState,
   type Spot,
 } from "./call-faces.ts";
 
@@ -61,6 +71,12 @@ function CallFaces({
     element,
     { type: "patchwork:call-faces", url: docUrl },
     NO_FACES,
+  );
+  // the call on this doc itself, if there's one
+  const room: RoomState | null = useSubscribe<any>(
+    element,
+    { type: "patchwork:call", url: docUrl },
+    null,
   );
   const camera = useValue("camera", () => editor.getCamera(), [editor]);
 
@@ -93,9 +109,83 @@ function CallFaces({
     });
   }, [state.spots]);
 
-  if (!state.here) return null;
+  // Your face, put on the canvas once you're in the call that's on it. A
+  // moment after joining, so the layout the call already has is heard first.
+  const me = state.people.find((person) => person.me);
+  const mePlaced = !!me && !!state.spots[me.key];
+  const autoPlaced = useRef(false);
+  const spotsNow = useRef(state.spots);
+  spotsNow.current = state.spots;
+  useEffect(() => {
+    if (!room?.here) {
+      autoPlaced.current = false;
+      return;
+    }
+    if (mePlaced) autoPlaced.current = true;
+    if (autoPlaced.current || !me) return;
+    const timer = setTimeout(() => {
+      if (spotsNow.current[me.key]) return;
+      autoPlaced.current = true;
+      const spot = rowAround(
+        [me],
+        editor.getViewportPageBounds().center,
+        editor.getZoomLevel(),
+      )[me.key];
+      send({ [me.key]: clear(spot, Object.values(spotsNow.current)) });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [room?.here, me?.key, mePlaced, editor, send]);
 
-  const left = unplaced(state);
+  const ring = ringing(room) ? (
+    <button
+      type="button"
+      className="tldraw5-call-ring"
+      aria-label={`Join the call on this canvas (${room!.others} in it)`}
+      title="Join the call on this canvas"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        element.dispatchEvent(
+          new CustomEvent("patchwork:call", {
+            bubbles: true,
+            composed: true,
+            detail: {
+              action: "ask",
+              url: docUrl,
+              at: { x: box.left, y: box.bottom + 6 },
+            },
+          }),
+        );
+      }}
+    >
+      <svg
+        className="tldraw5-call-ring-phone"
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        aria-hidden="true"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"
+        />
+      </svg>
+      Join the call
+      <span className="tldraw5-call-ring-count">{room!.others}</span>
+    </button>
+  ) : null;
+
+  if (!state.here) return ring;
+
+  // In the call on this canvas, everyone puts their own face here: you're
+  // only asked about yours, once it's been taken off.
+  const left = unplaced(state).filter(
+    (person) => !room?.here || (person.me && autoPlaced.current),
+  );
   const placed = state.people.filter((person) => state.spots[person.key]);
 
   const putOnCanvas = () => {
@@ -156,7 +246,8 @@ function CallFaces({
 
   return (
     <>
-      {left.length > 0 && (
+      {ring}
+      {!ring && left.length > 0 && (
         <button
           type="button"
           className="tldraw5-call-put"

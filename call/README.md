@@ -210,9 +210,23 @@ person can choose video or just voice.
 To know what's going on in a call, subscribe to it:
 
 ```js
-const off = subscribe(element, { type: "patchwork:call", url: handle.url }, ({ here, others, elsewhere }) => {
+const off = subscribe(element, { type: "patchwork:call", url: handle.url }, ({ here, others, elsewhere, answered }) => {
   // here: you're in this doc's call · others: how many others are · elsewhere: you're in one in another doc
+  // answered: something on the page already shows a way to join this doc's call
 });
+```
+
+**Ringing, only when nothing else does.** If your tool can show that a call is
+ringing (a join button over a canvas, say), show it only when `others > 0`,
+`!here`, and `answered === false`. `answered` is true while the doc's title-bar
+phone button or the call's sidebar panel is up, so a doc open in a frame with
+a title bar doesn't ring twice. An older call package doesn't send `answered`
+at all, so leave the ringing to it then. If your own button *is* the way to
+join, say so with `answers: true` in the selector, and anything else will stay
+quiet while you hold it:
+
+```js
+subscribe(element, { type: "patchwork:call", url: handle.url, answers: true }, ...);
 ```
 
 Each `patchwork:call` subscription makes the call listen in on that doc's
@@ -328,6 +342,14 @@ does this (`tldraw5/src/CallFaces.tsx`); copy it.
    The change comes back through the subscription for everyone in the call.
    Send it as often as you like while dragging; show your own pointer position
    meanwhile and let go of it when the answer catches up.
+
+4. **If the call is on the canvas itself, put faces there without asking.**
+   tldraw5 subscribes to `patchwork:call` for its own doc as well. Once
+   `here` is true, it puts *your own* face on the canvas a moment after you
+   join, clear of the faces already there. Since everyone in the call does the
+   same, everyone ends up on the canvas, and no two people write the same
+   face. Someone who takes your face off isn't overruled: it stays off till you
+   join again, and you're offered "Put your face on the canvas" meanwhile.
 
 **How the layout is shared.** The first time anything places a face, the call
 makes an automerge doc for itself (the *layout doc*) in the page's repo, and

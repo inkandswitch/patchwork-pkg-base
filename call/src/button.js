@@ -18,13 +18,15 @@ export default function CallDoctitleButton(handle, element) {
   // draft's, presenting it)
   const url = element.closest?.("patchwork-view")?.getAttribute("doc-url") ?? handle.url;
   const [room, setRoom] = createSignal(null);
-  let unsubscribe = subscribe(element, { type: CALL, url }, setRoom);
+  // (answers: this is the way to join it, so nothing else need ring)
+  const selector = { type: CALL, url, answers: true };
+  let unsubscribe = subscribe(element, selector, setRoom);
   // a provider that turns up after this asked (loaded late, or swapped in
   // anew) is asked again
   function again(event) {
     if (event.detail?.componentId !== PROVIDER) return;
     unsubscribe();
-    unsubscribe = subscribe(element, { type: CALL, url }, setRoom);
+    unsubscribe = subscribe(element, selector, setRoom);
   }
   addEventListener("patchwork:mounted", again);
 

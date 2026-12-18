@@ -149,10 +149,61 @@
 .tldraw5-call-put:active {
   scale: 0.97;
 }
+/* A call on this canvas that you're not in, and nothing else to answer it
+   with: the canvas rings. */
+.tldraw5-call-ring {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: all;
+  padding: 6px 8px 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  font: 13px system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
+  transition: scale 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.tldraw5-call-ring:active {
+  scale: 0.97;
+}
+.tldraw5-call-ring:focus-visible {
+  outline: 2px solid var(--color-selected, #2f80ed);
+  outline-offset: 2px;
+}
+.tldraw5-call-ring-phone {
+  animation: tldraw5-call-ring 2s ease-in-out infinite;
+}
+.tldraw5-call-ring-count {
+  min-inline-size: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.25);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* a burst of shaking, then still, as a phone does */
+@keyframes tldraw5-call-ring {
+  0%, 30%, 100% { rotate: 0deg; }
+  5%, 15%, 25% { rotate: -14deg; }
+  10%, 20% { rotate: 14deg; }
+}
 @media (prefers-reduced-motion: reduce) {
   .tldraw5-call-face-off,
   .tldraw5-call-face-size,
-  .tldraw5-call-put {
+  .tldraw5-call-put,
+  .tldraw5-call-ring {
     transition: none;
+  }
+  .tldraw5-call-ring-phone {
+    animation: none;
   }
 }

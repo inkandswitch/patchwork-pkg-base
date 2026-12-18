@@ -115,13 +115,38 @@ describe("subscriptions", () => {
     const heard = [];
     const off = subscribe(deep, { type: "patchwork:call", url }, (value) => heard.push(value));
     await settle();
-    expect(heard.at(-1)).toEqual({ here: false, others: 0, elsewhere: false });
+    expect(heard.at(-1)).toEqual({ here: false, others: 0, elsewhere: false, answered: false });
     here(url);
     await settle();
-    expect(heard.at(-1)).toEqual({ here: false, others: 1, elsewhere: false });
+    expect(heard.at(-1)).toEqual({ here: false, others: 1, elsewhere: false, answered: false });
     // asked about, it's heard, but it isn't on screen
     expect(engine.call.rooms()).toHaveLength(0);
     off();
+  });
+
+  test("patchwork:call with answers says something shows a way to join it, while it's held", async () => {
+    const url = generateAutomergeUrl();
+    const heard = [];
+    const off = subscribe(deep, { type: "patchwork:call", url }, (value) => heard.push(value));
+    const button = subscribe(deep, { type: "patchwork:call", url, answers: true }, () => {});
+    await settle();
+    expect(heard.at(-1).answered).toBe(true);
+    // (another room's isn't answered by it)
+    expect(engine.answered(generateAutomergeUrl())).toBe(false);
+    button();
+    await settle();
+    expect(heard.at(-1).answered).toBe(false);
+    off();
+  });
+
+  test("answering every room on screen answers each of them", async () => {
+    const url = generateAutomergeUrl();
+    expect(engine.answered(url)).toBe(false);
+    const release = engine.holdAnswering("*");
+    expect(engine.answered(url)).toBe(true);
+    release();
+    release();
+    expect(engine.answered(url)).toBe(false);
   });
 
   test("patchwork:call-room says a room is here, and what it's called", async () => {
@@ -129,7 +154,7 @@ describe("subscriptions", () => {
     const heard = [];
     const off = subscribe(deep, { type: "patchwork:call-room", url, name: "proj" }, (value) => heard.push(value));
     await settle();
-    expect(heard.at(-1)).toEqual({ here: false, others: 0, elsewhere: false });
+    expect(heard.at(-1)).toEqual({ here: false, others: 0, elsewhere: false, answered: false });
     here(url);
     expect(engine.call.nameOf(url)).toBe("proj");
     expect(engine.call.rooms().map((r) => r.name)).toEqual(["proj"]);

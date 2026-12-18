@@ -43,9 +43,9 @@ test("without a provider, nothing", async () => {
   expect(button()).toBe(null);
 });
 
-test("it asks about its own doc", async () => {
+test("it asks about its own doc, as the way to join its call", async () => {
   await mount();
-  expect(asked).toEqual({ type: "patchwork:call", url: "automerge:doc" });
+  expect(asked).toEqual({ type: "patchwork:call", url: "automerge:doc", answers: true });
   expect(button()).toBe(null);
 });
 

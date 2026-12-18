@@ -20,6 +20,7 @@ import {
   canShare,
   devices,
   hangUp,
+  holdAnswering,
   join,
   setCamera,
   setDevice,
@@ -42,11 +43,14 @@ import "./ui/styles.css";
 
 export function CallControlPanel(element) {
   const showing = () => !!call.get() || call.rooms().length > 0 || !!call.problem();
+  // every call on screen is joined from here, so nothing else need ring
+  const unanswer = holdAnswering("*");
   const dispose = render(() => {
     createEffect(() => (element.dataset.sidebarSize = showing() ? "fit" : "none"));
     return html`<${Panel} element=${element} />`;
   }, element);
   return () => {
+    unanswer();
     dispose();
     element.dataset.sidebarSize = "none";
   };

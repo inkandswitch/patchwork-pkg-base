@@ -20,6 +20,44 @@ export type FacesState = {
 
 export const NO_FACES: FacesState = { here: false, people: [], spots: {} };
 
+/** What `patchwork:call` says of this doc's own room (the call package's protocol.js). */
+export type RoomState = {
+  /** You're in the call that's on this doc. */
+  here: boolean;
+  /** How many others are. */
+  others: number;
+  /** You're in a call on some other doc. */
+  elsewhere: boolean;
+  /** Something else shows a way to join it (a phone button). Missing from an older call. */
+  answered?: boolean;
+};
+
+/**
+ * Whether the canvas should ring: there's a call on this doc that you're not
+ * in, and nothing else is showing a way to join it. (An older call doesn't say
+ * what's answered: then it's left to the call.)
+ */
+export const ringing = (room: RoomState | null | undefined) =>
+  !!room && !room.here && room.others > 0 && room.answered === false;
+
+/** Whether two spots overlap. */
+const overlaps = (a: Spot, b: Spot) =>
+  a.x < b.x + b.size && b.x < a.x + a.size && a.y < b.y + b.size && b.y < a.y + a.size;
+
+/**
+ * `spot`, or as near it to the right as clears every one of `taken`, so a
+ * face put down on its own doesn't land on another.
+ */
+export function clear(spot: Spot, taken: Spot[]): Spot {
+  let at = spot;
+  for (let tries = 0; tries < 100; tries++) {
+    const hit = taken.find((other) => overlaps(at, other));
+    if (!hit) return at;
+    at = { ...at, x: hit.x + hit.size + spot.size * 0.2 };
+  }
+  return at;
+}
+
 export const MIN_SIZE = 32;
 export const MAX_SIZE = 2000;
 // How big a face starts, on screen, however far in or out the view is.

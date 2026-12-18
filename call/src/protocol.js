@@ -14,9 +14,13 @@
 //                                    | {action: "sharp", id}: their video in
 //                                      full, just for you, or not again
 //                                    | {action: "mic" | "camera" | "screen", on}
-//   patchwork:call {url}             → {here, others, elsewhere}
+//   patchwork:call {url, answers?}   → {here, others, elsewhere, answered}.
+//                                    answers: this shows a way to join the
+//                                    call in it (a phone button), while it's
+//                                    held. answered: something does, so
+//                                    nothing else need (a canvas, ringing)
 //   patchwork:call-room {url, name}  this room is where you are, called name
-//                                    → {here, others, elsewhere}
+//                                    → {here, others, elsewhere, answered}
 //   patchwork:call-video {showing}   this frame can show the video, and
 //                                    whether it is now → {wanted}
 //   patchwork:call-now               which room your call's in → {room}: its
@@ -49,7 +53,7 @@
 //                                    takes one off)
 //
 // a url is any room id (room.js): a doc's url, or "key:<hex>"
-import { call, onCallIn } from "./engine/call.js";
+import { answered, call, onCallIn } from "./engine/call.js";
 import { roomUrl } from "./engine/room.js";
 
 export {
@@ -64,12 +68,16 @@ export {
   CALL_VIDEO,
 } from "./protocol-names.js";
 
-/** {here, others, elsewhere} for the room `url`: you're in its call; how many others are; you're in one somewhere else */
+/**
+ * {here, others, elsewhere, answered} for the room `url`: you're in its call;
+ * how many others are; you're in one somewhere else; something's showing a
+ * way to join it (holdAnswering)
+ */
 export function roomState(url) {
   const id = roomUrl(url);
   const now = call.get()?.room ?? null;
   const here = !!id && now === id;
-  return { here, others: id ? onCallIn(id).length : 0, elsewhere: !!now && !here };
+  return { here, others: id ? onCallIn(id).length : 0, elsewhere: !!now && !here, answered: answered(id) };
 }
 
 /** {here, people, spots} for the faces on the doc `url`: you're in a call; who's in it; where they're placed there */
