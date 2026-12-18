@@ -301,7 +301,8 @@
       the video tab ────────────────────────────────────────────────────── */
 
 /* someone's face: their pictures while their camera's on, else their
-   avatar, or their initial. yours is as a mirror shows you */
+   avatar, or their initial. yours is as a mirror shows you (but not where
+   it's asked not to be: call-face's no-mirror) */
 .patchwork-call-face {
 	--call-face-size: 24px;
 	position: relative;
@@ -336,7 +337,7 @@
 		}
 	}
 
-	&[data-mine] video {
+	&[data-mine]:not([data-unmirrored]) video {
 		scale: -1 1;
 	}
 

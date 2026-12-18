@@ -265,6 +265,9 @@ muted. The attributes are live, so you can change them and the face follows.
 - `size`: in px.
 - `no-title`: leave their name off the face (when you already show it, for
   example on a cursor).
+- `no-mirror`: show you as everyone else sees you, not mirrored (your own face
+  is mirrored by default, as in a mirror). Use it where your face sits among
+  everyone else's, as on a canvas: tldraw5 does.
 
 **If that person isn't in your call, it renders nothing.** So you don't need to
 know who's in the call. Put a `call-face` next to everyone you already know

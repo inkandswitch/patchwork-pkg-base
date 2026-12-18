@@ -123,6 +123,17 @@ describe("call-face", () => {
     expect(element.querySelector(".patchwork-call-face")?.hasAttribute("data-mine")).toBe(true);
   });
 
+  test("you, as a mirror shows you, unless no-mirror says not", async () => {
+    setInCall({ room: "automerge:r", mic: true });
+    element.setAttribute("person", "me");
+    stop = CallFace(element);
+    const face = () => element.querySelector(".patchwork-call-face");
+    expect(face()?.hasAttribute("data-unmirrored")).toBe(false);
+    element.setAttribute("no-mirror", "");
+    await flush();
+    expect(face()?.hasAttribute("data-unmirrored")).toBe(true);
+  });
+
   test("not you, out of a call", () => {
     element.setAttribute("person", "me");
     stop = CallFace(element);
