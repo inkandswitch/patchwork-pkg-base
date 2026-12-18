@@ -5,7 +5,7 @@ import { anchorOf, DOODLE_VERSION } from "./anchor";
 import { setLive } from "./live";
 import { FaceDoodleShapeUtil, type FaceDoodleShape } from "./FaceDoodleShape";
 import { CallStillShapeUtil, type CallStillShape } from "./CallStillShape";
-import { keepFace, orphans, reclaim, reclaimable, type Left } from "./leaving";
+import { buriedUnder, keepFace, orphans, reclaim, reclaimable, type Left } from "./leaving";
 import type { Person } from "../call-faces";
 
 const M = CANONICAL;
@@ -186,6 +186,35 @@ describe("reclaimable", () => {
     const stills = [still("", 1000)];
     expect(reclaimable(stills, "", 2000)).toBeNull();
     expect(reclaimable(stills, null, 2000)).toBeNull();
+  });
+});
+
+describe("buriedUnder", () => {
+  const still = (contact: string, leftAt: number, x = 100, y = 100, size = 100) =>
+    ({ id: stillId(contact + leftAt), x, y, props: { contact, leftAt, size } }) as CallStillShape;
+  const mySpot = { x: 110, y: 90, size: 120 };
+
+  test("a still of mine at my spot, a minute old, buries me", () => {
+    const mine = still("automerge:ada", 0);
+    expect(buriedUnder([mine], "automerge:ada", mySpot, 60_000)).toBe(mine);
+  });
+
+  test("a still of mine 5 s old is for taking back, not burying", () => {
+    expect(buriedUnder([still("automerge:ada", 0)], "automerge:ada", mySpot, 5000)).toBeNull();
+  });
+
+  test("someone else's still at my spot doesn't bury me", () => {
+    expect(buriedUnder([still("automerge:bea", 0)], "automerge:ada", mySpot, 60_000)).toBeNull();
+  });
+
+  test("my still elsewhere doesn't bury me", () => {
+    expect(buriedUnder([still("automerge:ada", 0, 1000, 1000)], "automerge:ada", mySpot, 60_000)).toBeNull();
+    // (the squares' corners touch, the circles don't)
+    expect(buriedUnder([still("automerge:ada", 0, 0, 0)], "automerge:ada", { x: 95, y: 95, size: 100 }, 60_000)).toBeNull();
+  });
+
+  test("no contact, nothing buries", () => {
+    expect(buriedUnder([still("", 0)], "", mySpot, 60_000)).toBeNull();
   });
 });
 
