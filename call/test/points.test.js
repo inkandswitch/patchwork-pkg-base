@@ -1,10 +1,40 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-// the videos shown, by session, as shown.js would have them
-const { videos, model } = vi.hoisted(() => ({ videos: new Map(), model: { load: null } }));
+// the videos shown, by session, as shown.js would have them; and the picture
+// in picture window, its videos (as pip-videos.js would have them), and who's
+// listening for it opening and closing
+const { videos, model, pip } = vi.hoisted(() => ({
+  videos: new Map(),
+  model: { load: null },
+  pip: { window: null, videos: new Map(), watchers: new Set() },
+}));
 vi.mock("../src/engine/shown.js", () => ({
   shownVideo: (session) => videos.get(session) ?? null,
 }));
+vi.mock("../src/engine/pip-videos.js", () => ({
+  pipVideo: (session) => pip.videos.get(session) ?? null,
+}));
+vi.mock("../src/engine/pip.js", () => ({
+  pipWindow: () => pip.window,
+  onPipChange: (fn) => {
+    pip.watchers.add(fn);
+    return () => pip.watchers.delete(fn);
+  },
+}));
+
+/** the window opens (`win`) or closes (null), as pip.js would say */
+function setPip(win) {
+  pip.window = win;
+  for (const watcher of [...pip.watchers]) watcher(win);
+}
+
+/** a window whose timers are the page's (fake) ones, seen through spies */
+function windowOf() {
+  return {
+    setInterval: vi.fn((fn, ms) => globalThis.setInterval(fn, ms)),
+    clearInterval: vi.fn((id) => globalThis.clearInterval(id)),
+  };
+}
 vi.mock("../src/engine/landmarks.js", () => ({
   loadModel: () => model.load(),
 }));
@@ -51,6 +81,9 @@ beforeEach(async () => {
   vi.resetModules();
   workers = [];
   videos.clear();
+  pip.window = null;
+  pip.videos.clear();
+  pip.watchers.clear();
   model.load = async () => new ArrayBuffer(8);
   vi.stubGlobal("Worker", Worker);
   vi.stubGlobal("createImageBitmap", async () => ({ close() {} }));
@@ -200,6 +233,148 @@ describe("tracking", () => {
     await vi.advanceTimersByTimeAsync(66 * 3);
     expect(workers).toEqual([]);
     stop();
+  });
+});
+
+describe("each tracker's own space", () => {
+  test("in the video's space, points are in equal units of its shorter side", async () => {
+    videos.set("a", { video: videoOf(1280, 720), mirrored: true });
+    const heard = vi.fn();
+    const stop = points.track(() => ["a"], heard, { space: "video" });
+    await vi.advanceTimersByTimeAsync(66);
+    workers[0].answer({ type: "points", session: "a", landmarks: face(0.5, 0.5) });
+    const got = heard.mock.lastCall[0].a;
+    expect(got).toHaveLength(478);
+    // never mirrored
+    expect(got[0].x).toBeCloseTo((1280 / 720) * 0.5);
+    expect(got[0].y).toBeCloseTo(0.5);
+    stop();
+  });
+
+  test("a face both want is looked at once, and each hears it in its own space", async () => {
+    // 1280×720, centred: the square is x 280..1000. x 0.5 + 180/1280 is 3/4 of the way
+    videos.set("a", { video: videoOf(1280, 720), mirrored: false });
+    const canvas = vi.fn();
+    const win = vi.fn();
+    const stopCanvas = points.track(() => ["a"], canvas);
+    const stopWin = points.track(() => ["a"], win, { space: "video" });
+    await vi.advanceTimersByTimeAsync(66 * 3);
+    expect(workers[0].looks()).toHaveLength(1);
+    workers[0].answer({ type: "points", session: "a", landmarks: face(0.5 + 180 / 1280, 0.25) });
+    expect(canvas.mock.lastCall[0].a[0].x).toBeCloseTo(0.75);
+    expect(canvas.mock.lastCall[0].a[0].y).toBeCloseTo(0.25);
+    expect(win.mock.lastCall[0].a[0].x).toBeCloseTo((640 + 180) / 720);
+    expect(win.mock.lastCall[0].a[0].y).toBeCloseTo(0.25);
+    stopCanvas();
+    stopWin();
+  });
+
+  test("eased in the video's fractions, it's the same in the shown square", async () => {
+    // as "points are eased from one look to the next", on a wide mirrored
+    // video: halfway from 0.2 to 0.6 is 0.4 of the video, wherever it shows
+    videos.set("a", { video: videoOf(1280, 720), mirrored: true });
+    const heard = vi.fn();
+    const stop = points.track(() => ["a"], heard);
+    await vi.advanceTimersByTimeAsync(66);
+    workers[0].answer({ type: "points", session: "a", landmarks: face(0.2, 0.2) });
+    await vi.advanceTimersByTimeAsync(66);
+    workers[0].answer({ type: "points", session: "a", landmarks: face(0.6, 0.6) });
+    const [point] = heard.mock.lastCall[0].a;
+    expect(point.x).toBeCloseTo(1 - (0.4 * 1280 - 280) / 720);
+    expect(point.y).toBeCloseTo(0.4);
+    stop();
+  });
+});
+
+describe("the picture in picture window", () => {
+  test("its video's looked at while it's open, the canvas's when it's not", async () => {
+    const onCanvas = videoOf(1280, 720);
+    const inWindow = videoOf(1280, 720);
+    videos.set("a", { video: onCanvas, mirrored: false });
+    pip.videos.set("a", inWindow);
+    const bitmaps = vi.fn(async () => ({ close() {} }));
+    vi.stubGlobal("createImageBitmap", bitmaps);
+    setPip(windowOf());
+    const stop = points.track(() => ["a"], () => {});
+    await vi.advanceTimersByTimeAsync(66);
+    expect(bitmaps).toHaveBeenCalledTimes(1);
+    expect(bitmaps.mock.lastCall[0]).toBe(inWindow);
+    setPip(null);
+    workers[0].answer({ type: "points", session: "a", landmarks: null });
+    await vi.advanceTimersByTimeAsync(66);
+    expect(bitmaps).toHaveBeenCalledTimes(2);
+    expect(bitmaps.mock.lastCall[0]).toBe(onCanvas);
+    stop();
+  });
+
+  test("its video that isn't loaded isn't looked at: the canvas's is", async () => {
+    const onCanvas = videoOf(1280, 720);
+    videos.set("a", { video: onCanvas, mirrored: false });
+    pip.videos.set("a", videoOf(0, 0));
+    const bitmaps = vi.fn(async () => ({ close() {} }));
+    vi.stubGlobal("createImageBitmap", bitmaps);
+    setPip(windowOf());
+    const stop = points.track(() => ["a"], () => {});
+    await vi.advanceTimersByTimeAsync(66);
+    expect(bitmaps.mock.lastCall[0]).toBe(onCanvas);
+    stop();
+  });
+
+  test("with no canvas video, the video's space still has points, and the shown square has none", async () => {
+    pip.videos.set("a", videoOf(1280, 720));
+    setPip(windowOf());
+    const canvas = vi.fn();
+    const win = vi.fn();
+    const stopCanvas = points.track(() => ["a"], canvas);
+    const stopWin = points.track(() => ["a"], win, { space: "video" });
+    await vi.advanceTimersByTimeAsync(66);
+    workers[0].answer({ type: "points", session: "a", landmarks: face(0.5, 0.5) });
+    expect(win.mock.lastCall[0].a[0].x).toBeCloseTo((1280 / 720) * 0.5);
+    expect(canvas.mock.calls.every(([heard]) => (heard.a ?? null) === null)).toBe(true);
+    stopCanvas();
+    stopWin();
+  });
+
+  test("looks are timed by its clock while it's open, and by the page's when it closes", async () => {
+    videos.set("a", { video: videoOf(), mirrored: false });
+    const pageSet = vi.spyOn(globalThis, "setInterval");
+    const pageClear = vi.spyOn(globalThis, "clearInterval");
+    const win = windowOf();
+    const stop = points.track(() => ["a"], () => {});
+    expect(pageSet).toHaveBeenLastCalledWith(expect.any(Function), 66);
+    const pageCalls = pageSet.mock.calls.length;
+
+    setPip(win);
+    expect(pageClear).toHaveBeenCalled();
+    expect(win.setInterval).toHaveBeenCalledTimes(1);
+    expect(win.setInterval).toHaveBeenLastCalledWith(expect.any(Function), 66);
+    // (the window's set its interval through the page's fake one)
+    expect(pageSet).toHaveBeenCalledTimes(pageCalls + 1);
+    await vi.advanceTimersByTimeAsync(66);
+    expect(workers[0].looks()).toHaveLength(1);
+
+    setPip(null);
+    expect(win.clearInterval).toHaveBeenCalledTimes(1);
+    expect(win.clearInterval).toHaveBeenLastCalledWith(win.setInterval.mock.results[0].value);
+    expect(win.setInterval).toHaveBeenCalledTimes(1);
+    expect(pageSet).toHaveBeenCalledTimes(pageCalls + 2);
+    expect(pageSet).toHaveBeenLastCalledWith(expect.any(Function), 66);
+    // (only one clock running)
+    expect(vi.getTimerCount()).toBe(1);
+
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    // stopped, it's not listening for the window
+    expect(pip.watchers.size).toBe(0);
+  });
+
+  test("a tracker started with the window open is timed by its clock", async () => {
+    const win = windowOf();
+    setPip(win);
+    const stop = points.track(() => [], () => {});
+    expect(win.setInterval).toHaveBeenCalledWith(expect.any(Function), 66);
+    stop();
+    expect(win.clearInterval).toHaveBeenCalledTimes(1);
   });
 });
 

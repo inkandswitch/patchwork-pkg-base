@@ -1,11 +1,15 @@
-// the points of the faces shown on a canvas (shown.js): mediapipe's 478, found
-// in a worker (points.worker.js), as 0..1 of each face's circle as it's
-// drawn, so a doodle can be kept against them. only the faces something wants
-// are looked at, one look at a time each, and the worker's only there while
-// something is wanted
+// the points of the faces shown on a canvas (shown.js) or in the picture in
+// picture window (pip-videos.js): mediapipe's 478, found in a worker
+// (points.worker.js), so a doodle can be kept against them. each tracker has
+// them in its own space: 0..1 of each face's circle as it's drawn on the
+// canvas, or the video's own. only the faces something wants are looked at,
+// one look at a time each, and the worker's only there while something is
+// wanted
 import { loadModel } from "./landmarks.js";
 import { positionOf, toShown } from "./crop.js";
 import { shownVideo } from "./shown.js";
+import { pipVideo } from "./pip-videos.js";
+import { onPipChange, pipWindow } from "./pip.js";
 import { follow } from "./smooth.js";
 // the worker, bundled into one classic script (its url, where it's served)
 import workerScript from "./points.worker.js?worker&url";
@@ -17,13 +21,20 @@ let worker = null; // {worker, done()}
 // the worker broke: none's started again until nothing's wanted (every
 // tracker's let go of its faces, or stopped), rather than every 66ms
 let broken = false;
-// sessions with a look on its way
-const looking = new Set();
-// session → {landmarks, missed}, eased in the shown square
+// session → the video of a look on its way
+const looking = new Map();
+// session → {landmarks, missed, video}, eased in the fractions of the video
+// (the one looked at last). easing's linear, so it's the same as easing them
+// in any space they're mapped to after
 const seen = new Map();
-// each track(): {wanted, onPoints, points}
+// each track(): {wanted, onPoints, space, points, wanting}
 const trackers = new Set();
+// the interval the looks are timed by, and the window it's set on: the
+// picture in picture's while it's open (a hidden tab's own timers are slowed
+// right down), or the page's. {on, id}
 let timer = null;
+// stops hearing the window open and close
+let offPip = null;
 // id → resolve, for pictures being looked at
 const stills = new Map();
 let stillId = 0;
@@ -115,10 +126,10 @@ function wantedNow() {
 
 const loaded = (video) => video.videoWidth > 0 && video.videoHeight > 0;
 
-/** a face's landmarks in its circle as it's shown now, or null */
+/** a face's landmarks in its circle as it's shown on the canvas now, or null */
 function mapped(session, landmarks) {
   const shown = shownVideo(session);
-  if (!landmarks || !shown || !loaded(shown.video)) return null;
+  if (!shown || !loaded(shown.video)) return null;
   const { video, mirrored } = shown;
   const options = {
     videoWidth: video.videoWidth,
@@ -130,10 +141,30 @@ function mapped(session, landmarks) {
   return landmarks.map((point) => ({ ...toShown(point, options), z: point.z ?? 0 }));
 }
 
-/** each tracker that wants `session` hears it's at `found` (or null) */
-function tell(session, found) {
+/**
+ * a face's landmarks in equal units of `video` (its pixels ÷ its shorter
+ * side), as the video has them: never mirrored. or null
+ */
+function inVideo(video, landmarks) {
+  if (!video || !loaded(video)) return null;
+  const { videoWidth: width, videoHeight: height } = video;
+  const side = Math.min(width, height);
+  return landmarks.map((point) => ({ x: (point.x * width) / side, y: (point.y * height) / side, z: point.z ?? 0 }));
+}
+
+/** a face's landmarks (fractions of `video`) in a tracker's `space`, or null */
+function inSpace(space, session, landmarks, video) {
+  if (!landmarks) return null;
+  // (the canvas's crop, whichever video was looked at: it's the same stream)
+  return space === "video" ? inVideo(video, landmarks) : mapped(session, landmarks);
+}
+
+/** each tracker that wants `session` hears where it's seen now (or null) */
+function tell(session) {
+  const { landmarks = null, video = null } = seen.get(session) ?? {};
   for (const tracker of trackers) {
     if (!tracker.wanting.has(session)) continue;
+    const found = inSpace(tracker.space, session, landmarks, video);
     if (found === null && (tracker.points[session] ?? null) === null) continue;
     tracker.points[session] = found;
     tracker.onPoints({ ...tracker.points });
@@ -142,11 +173,12 @@ function tell(session, found) {
 
 function heard(data) {
   if (data?.type === "points") {
+    const video = looking.get(data.session);
     looking.delete(data.session);
-    if (!seen.has(data.session)) return; // not wanted any more
-    const next = follow(seen.get(data.session), mapped(data.session, data.landmarks));
-    seen.set(data.session, next);
-    tell(data.session, next.landmarks);
+    const was = seen.get(data.session);
+    if (!was) return; // not wanted any more
+    seen.set(data.session, { ...follow(was, data.landmarks ?? null), video: video ?? was.video });
+    tell(data.session);
   } else if (data?.type === "still") {
     const resolve = stills.get(data.id);
     if (!resolve) return;
@@ -159,7 +191,7 @@ function heard(data) {
 }
 
 function lookAt(session, video) {
-  looking.add(session);
+  looking.set(session, video);
   const sent = worker;
   createImageBitmap(video).then(
     (bitmap) => {
@@ -210,32 +242,60 @@ function tick() {
   for (const session of all) {
     if (!seen.has(session)) seen.set(session, { landmarks: null, missed: 0 });
     if (looking.has(session)) continue;
-    const shown = shownVideo(session);
-    if (!shown || !loaded(shown.video)) {
+    const video = toLookAt(session);
+    if (!video) {
       // nothing to look at: no face, and nothing to ease from when there is
       seen.set(session, { landmarks: null, missed: 0 });
-      tell(session, null);
+      tell(session);
       continue;
     }
-    lookAt(session, shown.video);
+    lookAt(session, video);
   }
+}
+
+/**
+ * the video of `session` to look at: the window's while it's open and its
+ * video's loaded (the page's may not be drawn, with the tab hidden), else
+ * the canvas's. or null
+ */
+function toLookAt(session) {
+  const inPip = pipWindow() && pipVideo(session);
+  if (inPip && loaded(inPip)) return inPip;
+  const video = shownVideo(session)?.video;
+  return video && loaded(video) ? video : null;
+}
+
+/**
+ * the looks timed by `on`'s clock (a window, or globalThis), or by none
+ * (null). (its timers are looked up now, not when this was loaded)
+ */
+function timeBy(on) {
+  if (timer) timer.on.clearInterval(timer.id);
+  timer = on ? { on, id: on.setInterval(tick, EVERY) } : null;
 }
 
 /**
  * the points of the faces `wanted()` (sessions) asks for, every 66ms:
  * `onPoints({[session]: [{x, y, z}] | null})` hears the lot whenever any of
- * it changes. a face that's lost, or not wanted any more, is null. returns
- * stop()
+ * it changes. a face that's lost, or not wanted any more, is null. in
+ * `space` "shown" (the default) they're 0..1 of the face's circle as it's
+ * shown on the canvas, mirrored as it is, and null with no canvas video; in
+ * "video" they're in equal units of the video looked at (its pixels ÷ its
+ * shorter side), never mirrored. returns stop()
  */
-export function track(wanted, onPoints) {
-  const tracker = { wanted, onPoints, points: {}, wanting: new Set() };
+export function track(wanted, onPoints, { space = "shown" } = {}) {
+  const tracker = { wanted, onPoints, space, points: {}, wanting: new Set() };
   trackers.add(tracker);
-  timer ??= setInterval(tick, EVERY);
+  if (!timer) {
+    timeBy(pipWindow() ?? globalThis);
+    offPip = onPipChange((win) => timeBy(win ?? globalThis));
+  }
   return () => {
     if (!trackers.delete(tracker)) return;
     if (!trackers.size) {
-      clearInterval(timer);
-      timer = null;
+      timeBy(null);
+      offPip();
+      offPip = null;
       broken = false;
     }
     const all = wantedNow();
