@@ -238,3 +238,73 @@ describe("a picture's points", () => {
     stop();
   });
 });
+
+describe("a worker that breaks", () => {
+  async function broken() {
+    videos.set("a", { video: videoOf(), mirrored: false });
+    let wanted = ["a"];
+    const heard = vi.fn();
+    const stop = points.track(() => wanted, heard);
+    await vi.advanceTimersByTimeAsync(66);
+    workers[0].answer({ type: "points", session: "a", landmarks: face(0.5, 0.5) });
+    await vi.advanceTimersByTimeAsync(66);
+    workers[0].onerror({ message: "it broke" });
+    return { heard, stop, want: (next) => (wanted = next) };
+  }
+
+  beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+
+  test("its faces go null, and it goes", async () => {
+    const { heard, stop } = await broken();
+    expect(heard.mock.lastCall[0]).toEqual({ a: null });
+    expect(workers[0].terminated).toBe(1);
+    stop();
+  });
+
+  test("no new worker is started on the next ticks", async () => {
+    const { stop } = await broken();
+    await vi.advanceTimersByTimeAsync(66 * 5);
+    expect(workers).toHaveLength(1);
+    stop();
+  });
+
+  test("a picture being looked at has no points", async () => {
+    videos.set("a", { video: videoOf(), mirrored: false });
+    const stop = points.track(() => ["a"], () => {});
+    await vi.advanceTimersByTimeAsync(66);
+    const found = points.pointsOfPicture(document.createElement("canvas"));
+    await vi.advanceTimersByTimeAsync(0);
+    workers[0].onerror({ message: "it broke" });
+    expect(await found).toBeNull();
+    stop();
+  });
+
+  test("a picture asked about after has none, at once, and starts nothing", async () => {
+    const { stop } = await broken();
+    expect(await points.pointsOfPicture(document.createElement("canvas"))).toBeNull();
+    expect(workers).toHaveLength(1);
+    stop();
+  });
+
+  test("once nothing's wanted, a face wanted again starts a fresh one", async () => {
+    const { heard, stop, want } = await broken();
+    want([]);
+    await vi.advanceTimersByTimeAsync(66);
+    want(["a"]);
+    await vi.advanceTimersByTimeAsync(66);
+    expect(workers).toHaveLength(2);
+    workers[1].answer({ type: "points", session: "a", landmarks: face(0.5, 0.5) });
+    expect(heard.mock.lastCall[0].a).toHaveLength(478);
+    stop();
+  });
+
+  test("so does a new tracker, once every one's stopped", async () => {
+    const { stop } = await broken();
+    stop();
+    const again = points.track(() => ["a"], () => {});
+    await vi.advanceTimersByTimeAsync(66);
+    expect(workers).toHaveLength(2);
+    again();
+  });
+});

@@ -14,6 +14,9 @@ import workerScript from "./points.worker.js?worker&url";
 const EVERY = 66;
 
 let worker = null; // {worker, done()}
+// the worker broke: none's started again until nothing's wanted (every
+// tracker's let go of its faces, or stopped), rather than every 66ms
+let broken = false;
 // sessions with a look on its way
 const looking = new Set();
 // session → {landmarks, missed}, eased in the shown square
@@ -44,9 +47,9 @@ function startWorker() {
   const started = { worker: made, done: () => URL.revokeObjectURL(url) };
   made.onmessage = ({ data }) => heard(data);
   made.onerror = (event) => {
+    if (worker !== started) return;
     console.warn("[call] the face points worker broke", event.message ?? event);
-    for (const resolve of stills.values()) resolve(null);
-    stills.clear();
+    broke();
   };
   loadModel().then(
     (bytes) => {
@@ -57,19 +60,45 @@ function startWorker() {
   return started;
 }
 
+/** the worker, started if it isn't, or null if it's broken */
 function ensureWorker() {
+  if (broken) return null;
   worker ??= startWorker();
   return worker.worker;
 }
 
-/** the worker goes, if nothing wants it */
-function maybeStop() {
-  if (!worker || stills.size || wantedNow().size) return;
+function letGo() {
   worker.worker.terminate();
   worker.done();
   worker = null;
   looking.clear();
   seen.clear();
+}
+
+/** the worker goes, if nothing wants it */
+function maybeStop() {
+  if (!worker || stills.size || wantedNow().size) return;
+  letGo();
+}
+
+/**
+ * the worker's gone wrong: it goes, every face that had points is lost
+ * (null), and pictures being looked at have none
+ */
+function broke() {
+  letGo();
+  broken = true;
+  for (const resolve of stills.values()) resolve(null);
+  stills.clear();
+  for (const tracker of trackers) {
+    let changed = false;
+    for (const session in tracker.points) {
+      if (tracker.points[session] === null) continue;
+      tracker.points[session] = null;
+      changed = true;
+    }
+    if (changed) tracker.onPoints({ ...tracker.points });
+  }
 }
 
 function wantedNow() {
@@ -167,8 +196,11 @@ function tick() {
     worker?.worker.postMessage({ type: "forget", session });
   }
 
-  if (!all.size) return maybeStop();
-  ensureWorker();
+  if (!all.size) {
+    broken = false;
+    return maybeStop();
+  }
+  if (!ensureWorker()) return;
   for (const session of all) {
     if (!seen.has(session)) seen.set(session, { landmarks: null, missed: 0 });
     if (looking.has(session)) continue;
@@ -198,6 +230,7 @@ export function track(wanted, onPoints) {
     if (!trackers.size) {
       clearInterval(timer);
       timer = null;
+      broken = false;
     }
     const all = wantedNow();
     for (const session of tracker.wanting) {
@@ -212,14 +245,21 @@ export function track(wanted, onPoints) {
 
 /**
  * the points of the face in `canvas` (a 512 square, a still's picture), or
- * null if there's none. the square's its own shown space: they're as found
+ * null if there's none (or the worker's broken). the square's its own shown
+ * space: they're as found
  */
 export async function pointsOfPicture(canvas) {
+  if (broken) return null;
   const bitmap = await createImageBitmap(canvas);
+  const to = ensureWorker();
+  if (!to) {
+    bitmap.close();
+    return null;
+  }
   const id = ++stillId;
   const found = new Promise((resolve) => stills.set(id, resolve));
   try {
-    ensureWorker().postMessage({ type: "still", id, bitmap }, [bitmap]);
+    to.postMessage({ type: "still", id, bitmap }, [bitmap]);
   } catch (error) {
     stills.delete(id);
     bitmap.close();
