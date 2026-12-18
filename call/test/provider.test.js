@@ -481,4 +481,25 @@ describe("the points of faces, and who left", () => {
     expect(lefts).toEqual([]);
     unsubscribe();
   });
+
+  test("two subscriptions on one canvas keep one still, and the second takes over when the first lets go", async () => {
+    const canvas = generateAutomergeUrl();
+    const one = subscription(canvas);
+    const two = subscription(canvas);
+    await settle();
+    const leave = async () => {
+      await engine.join(generateAutomergeUrl());
+      vi.spyOn(engine.call, "spots").mockReturnValue({ [engine.call.personKey("me")]: { x: 1, y: 2, size: 3 } });
+      engine.hangUp();
+      await settle();
+    };
+    await leave();
+    expect(one.lefts.length + two.lefts.length).toBe(1);
+    expect(one.lefts).toHaveLength(1);
+    one.unsubscribe();
+    await settle();
+    await leave();
+    expect(two.lefts).toHaveLength(1);
+    two.unsubscribe();
+  });
 });
