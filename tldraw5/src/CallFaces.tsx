@@ -21,6 +21,7 @@
 import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
 import { useEditor, useValue } from "@tldraw/tldraw";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
+import { subscribe, type Selector } from "@inkandswitch/patchwork-providers";
 import {
   createContext,
   createElement,
@@ -462,20 +463,38 @@ function useFacePoints({
   }, [spots]);
   useEffect(() => () => setLive({}, {}), []);
 
-  // Kept the same, as the subscription is keyed on the selector's JSON: it's
-  // `wanted` changing that subscribes again
-  const onPoints = useCallback(
-    (points: Record<string, Pt[] | null>) => setLive(points, spotsNow.current),
-    [],
-  );
-  // Faces that stay are kept by Task 11's keepFace
-  const onLeft = useCallback(() => {}, []);
-  // (functions aren't JSON, but the call reads them off the selector itself)
-  useSubscribe(element, {
-    type: "patchwork:call-face-points",
-    url: docUrl,
-    wanted,
-    onPoints,
-    onLeft,
-  } as any);
+  // One subscription for the canvas, its `wanted` changed in place: the call
+  // reads it afresh each time it samples, so picking up the pen doesn't
+  // subscribe again (which would start every face's tracking over)
+  const selector = useRef<FacePointsSelector | null>(null);
+  const wantedNow = useRef(wanted);
+  wantedNow.current = wanted;
+  useEffect(() => {
+    if (selector.current) selector.current.wanted = wanted;
+  }, [wanted]);
+  useEffect(() => {
+    const held: FacePointsSelector = {
+      type: "patchwork:call-face-points",
+      url: docUrl,
+      wanted: wantedNow.current,
+      onPoints: (points) => setLive(points, spotsNow.current),
+      // Faces that stay are kept by Task 11's keepFace
+      onLeft: () => {},
+    };
+    selector.current = held;
+    // (functions aren't JSON, but the call reads them off the selector itself)
+    const stop = subscribe(element, held as unknown as Selector, () => {});
+    return () => {
+      stop();
+      if (selector.current === held) selector.current = null;
+    };
+  }, [element, docUrl]);
 }
+
+type FacePointsSelector = {
+  type: "patchwork:call-face-points";
+  url: AutomergeUrl;
+  wanted: string[];
+  onPoints: (points: Record<string, Pt[] | null>) => void;
+  onLeft: (leaving: unknown) => void;
+};

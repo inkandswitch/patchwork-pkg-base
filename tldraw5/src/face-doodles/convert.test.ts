@@ -34,9 +34,15 @@ afterEach(() => {
 
 // A pen stroke at (x, y) in the page, through these points relative to it,
 // drawn and then finished as the draw tool does
-function stroke(x: number, y: number, points = [{ x: 0, y: 0 }, { x: 10, y: 4 }, { x: 20, y: 0 }]) {
-  const id = createShapeId();
+function stroke(x: number, y: number, points?: { x: number; y: number }[]) {
   editor.markHistoryStoppingPoint("stroke");
+  return chunk(x, y, points);
+}
+
+// One shape of a stroke, drawn and finished: tldraw splits a long stroke into
+// several, all under the stroke's one history mark
+function chunk(x: number, y: number, points = [{ x: 0, y: 0 }, { x: 10, y: 4 }, { x: 20, y: 0 }]) {
+  const id = createShapeId();
   editor.createShape({
     id,
     type: "draw",
@@ -165,6 +171,66 @@ describe("registerDoodling", () => {
     editor.undo();
     expect(ofType("face-doodle")).toHaveLength(0);
     expect(ofType("draw")).toHaveLength(0);
+  });
+
+  test("redo brings the doodle back, and it isn't turned twice", () => {
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    stroke(50, 50);
+    const [before] = ofType("face-doodle");
+    editor.undo();
+    editor.redo();
+    const after = ofType("face-doodle");
+    expect(after).toHaveLength(1);
+    expect(after[0].id).toBe(before.id);
+    expect(ofType("draw")).toHaveLength(0);
+  });
+
+  test("a long stroke tldraw splits becomes doodles, every piece of it", () => {
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    const pointing = vi.spyOn(editor.inputs, "getIsPointing");
+    editor.markHistoryStoppingPoint("stroke");
+    pointing.mockReturnValue(true);
+    chunk(30, 50);
+    pointing.mockReturnValue(false);
+    // (it carries on from the split, here off the face)
+    chunk(300, 300);
+    const doodles = ofType("face-doodle") as FaceDoodleShape[];
+    expect(doodles).toHaveLength(2);
+    expect(doodles.every((doodle) => doodle.props.face === "s")).toBe(true);
+    expect(ofType("draw")).toHaveLength(0);
+
+    editor.undo();
+    expect(ofType("face-doodle")).toHaveLength(0);
+    expect(ofType("draw")).toHaveLength(0);
+    editor.redo();
+    expect(ofType("face-doodle")).toHaveLength(2);
+    expect(ofType("draw")).toHaveLength(0);
+  });
+
+  test("a split stroke that started off any face stays drawn, though it ends on one", () => {
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    const pointing = vi.spyOn(editor.inputs, "getIsPointing");
+    editor.markHistoryStoppingPoint("stroke");
+    pointing.mockReturnValue(true);
+    chunk(300, 300);
+    pointing.mockReturnValue(false);
+    chunk(50, 50);
+    expect(ofType("draw")).toHaveLength(2);
+    expect(ofType("face-doodle")).toHaveLength(0);
+  });
+
+  test("pieces of a stroke that are gone are forgotten", () => {
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    const pointing = vi.spyOn(editor.inputs, "getIsPointing");
+    editor.markHistoryStoppingPoint("stroke");
+    pointing.mockReturnValue(true);
+    const gone = chunk(50, 50);
+    // (an interrupted stroke: tldraw bails back to before it)
+    editor.deleteShapes([gone]);
+    pointing.mockReturnValue(false);
+    const id = stroke(300, 300);
+    expect(editor.getShape(id)?.type).toBe("draw");
+    expect(ofType("face-doodle")).toHaveLength(0);
   });
 
   test("a stroke tldraw splits mid-draw isn't taken away from it", () => {
