@@ -17,8 +17,13 @@
 // you join again).
 //
 // And it holds `patchwork:call-face-points`: the points of the faces placed
-// here, which the doodles drawn on them are placed from (face-doodles/).
+// here, which the doodles drawn on them are placed from (face-doodles/). When
+// someone placed here leaves, one screen in the call is told to keep their
+// face: it stays as a faded still with their doodles on it, and if they're back
+// within 10 seconds their face goes back where it was and takes them back.
+// Doodles of a face that's been gone a while, with no still, are swept away.
 import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
+import { useRepo } from "@automerge/automerge-repo-react-hooks";
 import { useEditor, useValue } from "@tldraw/tldraw";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
 import { subscribe, type Selector } from "@inkandswitch/patchwork-providers";
@@ -53,6 +58,15 @@ import { liveSpots, setLive } from "./face-doodles/live.ts";
 import type { Pt } from "./face-doodles/anchor.ts";
 import { wantedSessions } from "./face-doodles/convert.ts";
 import { FACE_DOODLE_SHAPE_TYPE, type FaceDoodleShape } from "./face-doodles/FaceDoodleShape.tsx";
+import { CALL_STILL_SHAPE_TYPE, type CallStillShape } from "./face-doodles/CallStillShape.tsx";
+import {
+  allDoodles,
+  keepFace,
+  orphans,
+  reclaim,
+  reclaimable,
+  type Left,
+} from "./face-doodles/leaving.ts";
 
 const CallFacesContext = createContext<{
   docUrl: AutomergeUrl;
@@ -146,25 +160,47 @@ function CallFacesButtons({ docUrl, element, state, room }: Context) {
   const autoPlaced = useRef(false);
   const spotsNow = useRef(state.spots);
   spotsNow.current = state.spots;
+  // Back within a moment of leaving (a reload, a slip of the hang-up button),
+  // your face goes where its still is and takes it back, doodles and all.
+  // Looked for once a join, a moment in (so the still's been heard), even if
+  // the call still has a spot for you: a hang-up keeps its still on its own
+  // screen, which can't take your spot off a call it's left.
+  const stillLookedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!room?.here) {
       autoPlaced.current = false;
       return;
     }
     if (mePlaced) autoPlaced.current = true;
-    if (autoPlaced.current || !me) return;
+    if (!me) return;
+    const { key, contact, session } = me;
+    const lookForStill = !!contact && !!session && stillLookedFor.current !== session;
+    if (autoPlaced.current && !lookForStill) return;
     const timer = setTimeout(() => {
-      if (spotsNow.current[me.key]) return;
+      if (lookForStill) {
+        stillLookedFor.current = session;
+        const stills = editor
+          .getCurrentPageShapes()
+          .filter((shape): shape is CallStillShape =>
+            editor.isShapeOfType(shape, CALL_STILL_SHAPE_TYPE),
+          );
+        const still = reclaimable(stills, contact, Date.now());
+        if (still) {
+          autoPlaced.current = true;
+          return send({ [key]: reclaim(editor, still, session) });
+        }
+      }
+      if (autoPlaced.current || spotsNow.current[key]) return;
       autoPlaced.current = true;
       const spot = rowAround(
         [me],
         editor.getViewportPageBounds().center,
         editor.getZoomLevel(),
-      )[me.key];
-      send({ [me.key]: clear(spot, Object.values(spotsNow.current)) });
+      )[key];
+      send({ [key]: clear(spot, Object.values(spotsNow.current)) });
     }, 800);
     return () => clearTimeout(timer);
-  }, [room?.here, me?.key, mePlaced, editor, send]);
+  }, [room?.here, me?.key, me?.contact, me?.session, mePlaced, editor, send]);
 
   const ring = ringing(room) ? (
     <button
@@ -278,6 +314,7 @@ function CallFaces({ docUrl, element, state }: Context) {
   }, [state.spots]);
 
   useFacePoints({ docUrl, element, state, pending });
+  useOrphanSweep(state);
 
   if (!state.here) return null;
   const placed = state.people.filter((person) => state.spots[person.key]);
@@ -427,6 +464,10 @@ function useFacePoints({
   pending: Record<string, Spot>;
 }) {
   const editor = useEditor();
+  const repo = useRepo();
+  // (held, so the subscription's onLeft needn't change with them)
+  const keep = useRef((left: Left) => keepFace(editor, repo, left));
+  keep.current = (left: Left) => keepFace(editor, repo, left);
 
   // (a string, so it only changes when the sessions do)
   const wantedKey = useValue(
@@ -478,8 +519,13 @@ function useFacePoints({
       url: docUrl,
       wanted: wantedNow.current,
       onPoints: (points) => setLive(points, spotsNow.current),
-      // Faces that stay are kept by Task 11's keepFace
-      onLeft: () => {},
+      // The still takes their spot: back later, they're placed afresh beside it
+      onLeft: (left) => {
+        keep.current(left).then(
+          () => sendSpots(element, docUrl, { [left.key]: null }),
+          (error) => console.warn("[tldraw5] couldn't keep the face of someone who left", error),
+        );
+      },
     };
     selector.current = held;
     // (functions aren't JSON, but the call reads them off the selector itself)
@@ -496,5 +542,33 @@ type FacePointsSelector = {
   url: AutomergeUrl;
   wanted: string[];
   onPoints: (points: Record<string, Pt[] | null>) => void;
-  onLeft: (leaving: unknown) => void;
+  onLeft: (left: Left) => void;
 };
+
+/**
+ * Every 5 seconds in the call, deletes the live doodles of faces that have
+ * been gone from it for 15 (someone left and nobody kept their face). A call
+ * package that doesn't say people's sessions can't tell who's gone, so then
+ * nothing's swept.
+ */
+function useOrphanSweep(state: FacesState) {
+  const editor = useEditor();
+  const peopleNow = useRef(state.people);
+  peopleNow.current = state.people;
+  useEffect(() => {
+    if (!state.here) return;
+    const firstMissing = new Map<string, number>();
+    const timer = setInterval(() => {
+      const people = peopleNow.current;
+      if (people.some((person) => !person.session)) return;
+      const doodles = allDoodles(editor).filter((doodle) => doodle.props.face);
+      const gone = orphans(doodles, people, firstMissing, Date.now());
+      if (!gone.length) return;
+      editor.run(() => editor.deleteShapes(gone), {
+        history: "ignore",
+        ignoreShapeLock: true,
+      });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [state.here, editor]);
+}
