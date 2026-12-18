@@ -1,7 +1,8 @@
 // Points kept against a face: on a triangle of the mesh, or on the head
 import { TRIANGLES } from "./triangles";
 
-export type Pt = { x: number; y: number };
+// `z`, if it's there, is mediapipe's depth: smaller is nearer the camera
+export type Pt = { x: number; y: number; z?: number };
 // [t, a, b]: a·P0 + b·P1 + (1−a−b)·P2 of TRIANGLES[t]. [-1, u, v]: the head frame, in face widths
 export type Anchor = [number, number, number];
 
@@ -21,7 +22,7 @@ export function headFrame(points: Pt[]) {
   const down = { x: -across.y, y: across.x };
   const a = points[EDGE.left];
   const b = points[EDGE.right];
-  return { origin, across, down, width: Math.hypot(b.x - a.x, b.y - a.y) };
+  return { origin, across, down, width: Math.hypot(b.x - a.x, b.y - a.y) || 1 };
 }
 
 function weights(p: Pt, a: Pt, b: Pt, c: Pt): [number, number, number] | null {
@@ -32,12 +33,33 @@ function weights(p: Pt, a: Pt, b: Pt, c: Pt): [number, number, number] | null {
   return [wa, wb, 1 - wa - wb];
 }
 
+// How near the camera a triangle is (its corners' mean z), or null with no z
+function depth(points: Pt[], [i, j, k]: readonly number[]) {
+  const a = points[i].z;
+  const b = points[j].z;
+  const c = points[k].z;
+  if (typeof a !== "number" || typeof b !== "number" || typeof c !== "number") return null;
+  return (a + b + c) / 3;
+}
+
+// On a triangle that holds it: of those that do, the nearest the camera (a
+// turned face folds over itself as it's drawn, and a point on the nose
+// mustn't be kept on the cheek hidden under it), or the first, with no z
 export function anchorOf(p: Pt, points: Pt[]): Anchor {
+  let best: Anchor | null = null;
+  let bestDepth = Infinity;
   for (let t = 0; t < TRIANGLES.length; t++) {
     const [i, j, k] = TRIANGLES[t];
     const w = weights(p, points[i], points[j], points[k]);
-    if (w && w[0] >= -EPSILON && w[1] >= -EPSILON && w[2] >= -EPSILON) return [t, w[0], w[1]];
+    if (!w || w[0] < -EPSILON || w[1] < -EPSILON || w[2] < -EPSILON) continue;
+    const z = depth(points, TRIANGLES[t]);
+    if (z === null) return best ?? [t, w[0], w[1]];
+    if (z < bestDepth) {
+      best = [t, w[0], w[1]];
+      bestDepth = z;
+    }
   }
+  if (best) return best;
   const { origin, across, down, width } = headFrame(points);
   const dx = p.x - origin.x;
   const dy = p.y - origin.y;
