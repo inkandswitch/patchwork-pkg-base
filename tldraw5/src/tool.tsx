@@ -56,6 +56,8 @@ import {
   getDefaultToolId,
   makeShapeId,
 } from "./PatchworkDocShape.tsx";
+import { FaceDoodleShapeUtil } from "./face-doodles/FaceDoodleShape.tsx";
+import { CallStillShapeUtil } from "./face-doodles/CallStillShape.tsx";
 import {
   NewDocShapeTool,
   NewDocToolbar,
@@ -75,7 +77,7 @@ import {
 // Custom shapes / tools that let a tldraw canvas embed other Patchwork
 // documents. These must be registered both on the Automerge-backed store (so
 // the shape type persists) and on the <Tldraw> component (so it renders).
-const customShapeUtils = [PatchworkDocShapeUtil];
+const customShapeUtils = [PatchworkDocShapeUtil, FaceDoodleShapeUtil, CallStillShapeUtil];
 const customTools = [NewDocShapeTool];
 
 // Diff baseline (fork-point heads) served by the draft overlay
