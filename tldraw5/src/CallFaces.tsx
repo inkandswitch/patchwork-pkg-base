@@ -16,7 +16,7 @@
 // own, so no two people fight over one face; take it off and it stays off till
 // you join again).
 import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
-import { useEditor, useValue } from "@tldraw/tldraw";
+import { useEditor } from "@tldraw/tldraw";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
 import {
   createContext,
