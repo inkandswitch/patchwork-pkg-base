@@ -360,6 +360,8 @@ function CallFaces({ docUrl, element, state, room }: Context) {
 
   useFacePoints({ docUrl, element, state, pending });
   useOrphanSweep(state, room);
+  // which tool's out: only the select tool grabs a face
+  const tool = useValue("call faces tool", () => editor.getCurrentToolId(), [editor]);
 
   if (!state.here) return null;
   const placed = state.people.filter((person) => state.spots[person.key]);
@@ -430,6 +432,7 @@ function CallFaces({ docUrl, element, state, room }: Context) {
             className="tldraw5-call-face"
             data-me={person.me ? "" : undefined}
             data-dragging={dragging.current.has(person.key) ? "" : undefined}
+            data-canvas-cursor={tool === "select" ? undefined : ""}
             tabIndex={0}
             role="group"
             aria-label={`${person.me ? "Your" : `${person.name || "Someone"}'s`} face. Arrow keys move it, plus and minus size it, Delete takes it off the canvas.`}

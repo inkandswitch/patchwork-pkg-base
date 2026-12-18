@@ -81,6 +81,11 @@
 .tldraw5-call-face[data-dragging] {
   cursor: grabbing;
 }
+/* with any tool but select, a press on a face is the canvas's (faceTakesPointer),
+   so it shows the canvas's cursor: the pen's over a face as anywhere */
+.tldraw5-call-face[data-canvas-cursor] {
+  cursor: var(--tl-cursor);
+}
 .tldraw5-call-face > patchwork-view {
   display: block;
   inline-size: 100%;
