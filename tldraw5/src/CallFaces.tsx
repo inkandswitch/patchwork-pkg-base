@@ -128,7 +128,20 @@ export function CallFacesLayer() {
 export function CallFacesChrome() {
   const context = useContext(CallFacesContext);
   if (!context) return null;
-  return <CallFacesButtons {...context} />;
+  return (
+    <>
+      <CallFacesButtons {...context} />
+      {/* The call's panel (mute, camera, hang up, settings), for a frame
+          with no sidebar to show it (threepane's display=minimal): a
+          fallback, there only while nothing else shows one. */}
+      <div className="tldraw5-call-panel">
+        {createElement("patchwork-view", {
+          component: "call-control-panel",
+          fallback: "",
+        })}
+      </div>
+    </>
+  );
 }
 
 type Changes = Record<string, Spot | null>;
