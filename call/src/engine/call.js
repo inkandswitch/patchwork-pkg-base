@@ -1656,7 +1656,8 @@ export function onBye(fn) {
 }
 
 // whoever's leaving, and how: "hang-up", "page" (it's going, and may be
-// back soon) or "drop" (not heard from). said before they're forgotten, so
+// back soon), "drop" (not heard from) or "lost" (nobody's been heard from:
+// likely it's you who's gone). said before they're forgotten, so
 // what's known of them is still there to ask
 const leavings = new Set();
 /** hear `fn({session, key, how})` as anyone in your call leaves, you too, till what this returns is called */
@@ -1676,11 +1677,15 @@ function leaving(who) {
 
 function forgetGone() {
   const now = Date.now();
-  for (const [id, peer] of live.session?.peers ?? []) {
-    if (now - peer.heard > GONE_AFTER) {
-      leaving({ session: id, key: call.personKey(id), how: "drop" });
-      drop(id);
-    }
+  const peers = [...(live.session?.peers ?? [])];
+  const gone = peers.filter(([, peer]) => now - peer.heard > GONE_AFTER);
+  // nobody heard at all: it's likelier you've lost the network (or slept)
+  // than that they've all gone at once. they're "lost", and nobody keeps a
+  // still of them (keeper.js), so their faces are there when you're back
+  const how = gone.length === peers.length ? "lost" : "drop";
+  for (const [id] of gone) {
+    leaving({ session: id, key: call.personKey(id), how });
+    drop(id);
   }
 }
 

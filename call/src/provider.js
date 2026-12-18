@@ -101,8 +101,11 @@ function holdFacePoints(selector) {
       // (holding this is proof this screen shows the canvas)
       { session: self, key: call.personKey("me"), faces: [canvas] },
     ];
+    // the canvases they were showing (you: this one)
+    const faces =
+      leaver.session === self ? [canvas] : (call.peers().find((peer) => peer.id === leaver.session)?.faces ?? []);
     const keeper = keeperOf({
-      leaver,
+      leaver: { ...leaver, faces },
       how: leaver.how,
       url: canvas,
       me: { session: self },
