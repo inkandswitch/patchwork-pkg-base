@@ -237,7 +237,6 @@ function CallFacesButtons({ docUrl, element, state, room }: Context) {
 
 function CallFaces({ docUrl, element, state }: Context) {
   const editor = useEditor();
-  const zoom = useValue("zoom", () => editor.getZoomLevel(), [editor]);
   const send = useCallback(
     (spots: Changes) => sendSpots(element, docUrl, spots),
     [element, docUrl],
@@ -367,8 +366,9 @@ function CallFaces({ docUrl, element, state }: Context) {
             {createElement("patchwork-view", {
               component: "call-face",
               person: person.id,
-              // (for the video's resolution, not its layout: what you see)
-              size: String(Math.round(spot.size * zoom)),
+              // page px: the camera scales it once, and the call measures
+              // the on-screen size itself for the video's quality
+              size: String(Math.round(spot.size)),
               // tells the call this face is on a canvas, so it tracks its points
               points: "",
               // you, as everyone else in the canvas sees you
