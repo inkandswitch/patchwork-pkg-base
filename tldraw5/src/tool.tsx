@@ -56,7 +56,7 @@ import {
   getDefaultToolId,
   makeShapeId,
 } from "./PatchworkDocShape.tsx";
-import { FaceDoodleShapeUtil } from "./face-doodles/FaceDoodleShape.tsx";
+import { FaceDoodleShapeUtil, shapeVisibility } from "./face-doodles/FaceDoodleShape.tsx";
 import { CallStillShapeUtil } from "./face-doodles/CallStillShape.tsx";
 import { registerDoodling } from "./face-doodles/convert.ts";
 import {
@@ -389,6 +389,8 @@ function TldrawConfiguredCanvas({
             options={config.options as TldrawProps["options"]}
             overrides={newDocUiOverrides}
             components={components}
+            // (a face doodle with no points is hidden, not left at 0, 0)
+            getShapeVisibility={shapeVisibility}
           >
             <TldrawInner docUrl={docUrl} element={element} readOnly={readOnly} />
           </Tldraw>

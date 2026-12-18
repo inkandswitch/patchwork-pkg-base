@@ -79,6 +79,17 @@ export function doodlePoints(shape: FaceDoodleShape, editor: Editor): Pt[] | nul
   );
 }
 
+/**
+ * For `<Tldraw getShapeVisibility>`: a face doodle with no points (its face
+ * lost, or a still with none) is hidden, so it isn't drawn, hit or brushed at
+ * 0, 0, where its empty geometry sits. Everything else is as it would be.
+ */
+export function shapeVisibility(shape: TLShape, editor: Editor): "hidden" | "inherit" {
+  if (shape.type !== FACE_DOODLE_SHAPE_TYPE) return "inherit";
+  const points = doodlePoints(shape as FaceDoodleShape, editor);
+  return points && points.length ? "inherit" : "hidden";
+}
+
 function pinned(shape: FaceDoodleShape) {
   if (shape.x === 0 && shape.y === 0 && shape.rotation === 0) return;
   return { ...shape, x: 0, y: 0, rotation: 0 };
