@@ -28,6 +28,7 @@ import {
   stopScreen,
   toggleSharp,
 } from "./engine/call.js";
+import { holdDoodles } from "./engine/doodles.js";
 import { roomUrl } from "./engine/room.js";
 import { keeperOf } from "./engine/keeper.js";
 import { pointsOfPicture, track } from "./engine/points.js";
@@ -86,6 +87,8 @@ function holdFacePoints(selector) {
       }
     },
   );
+  // (read afresh: tldraw changes `doodles` in place)
+  const releaseDoodles = holdDoodles(() => selector.doodles);
   const mine = {};
   holding.set(canvas, [...(holding.get(canvas) ?? []), mine]);
   const stopLeaving = onLeaving((leaver) => {
@@ -121,6 +124,7 @@ function holdFacePoints(selector) {
   });
   return () => {
     stopTracking();
+    releaseDoodles();
     stopLeaving();
     const rest = holding.get(canvas).filter((other) => other !== mine);
     if (rest.length) holding.set(canvas, rest);
