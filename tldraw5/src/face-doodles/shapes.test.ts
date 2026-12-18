@@ -25,8 +25,8 @@ beforeEach(() => {
 afterEach(() => editor.dispose());
 
 // A stroke across the face, from cheek to cheek through the nose
-const anchors = (): Anchor[] =>
-  [M[234], M[1], M[454]].map((p: Pt) => anchorOf(p, M));
+const stroke = (): Pt[] => [M[234], M[1], M[454]];
+const anchors = (): Anchor[] => stroke().map((p) => anchorOf(p, M));
 
 const doodle = (props: Record<string, unknown>, parentId?: TLShapeId) => {
   const id = createShapeId();
@@ -98,9 +98,42 @@ describe("face-doodle", () => {
     const id = doodle({ face: "" }, parent);
     const before = editor.getShapePageBounds(id)!;
     expect(before.width).toBeGreaterThan(0);
+    // the still is at 50, 50: its transform applied once, not twice
+    expect(before.minX).toBeCloseTo(50 + Math.min(...stroke().map((p) => p.x)) * 100, 6);
+    expect(before.minY).toBeCloseTo(50 + Math.min(...stroke().map((p) => p.y)) * 100, 6);
 
     editor.updateShape({ id: parent, type: "call-still", props: { size: 200 } });
     expect(editor.getShapePageBounds(id)!.width).toBeCloseTo(before.width * 2, 6);
+  });
+});
+
+describe("a doodle stays on its face", () => {
+  test("moving it doesn't move it", () => {
+    const id = doodle({ face: "s" });
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    const before = editor.getShapePageBounds(id)!;
+    editor.updateShape({ id, type: "face-doodle", x: 40, y: -20 });
+    editor.nudgeShapes([id], { x: 10, y: 10 });
+    const shape = editor.getShape(id)!;
+    expect([shape.x, shape.y]).toEqual([0, 0]);
+    expect(editor.getShapePageBounds(id)!.minX).toBeCloseTo(before.minX, 6);
+    expect(editor.getShapePageBounds(id)!.minY).toBeCloseTo(before.minY, 6);
+  });
+
+  test("rotating it doesn't rotate it", () => {
+    const id = doodle({ face: "s" });
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    const before = editor.getShapePageBounds(id)!;
+    editor.updateShape({ id, type: "face-doodle", rotation: 1 });
+    expect(editor.getShape(id)!.rotation).toBe(0);
+    expect(editor.getShapePageBounds(id)!.minX).toBeCloseTo(before.minX, 6);
+  });
+
+  test("it's made at 0, 0", () => {
+    const id = createShapeId();
+    editor.createShape({ id, type: "face-doodle", x: 30, y: 30, rotation: 1, props: { face: "s" } });
+    const shape = editor.getShape(id)!;
+    expect([shape.x, shape.y, shape.rotation]).toEqual([0, 0, 0]);
   });
 });
 

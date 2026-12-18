@@ -74,6 +74,11 @@ export function doodlePoints(shape: FaceDoodleShape, editor: Editor): Pt[] | nul
   );
 }
 
+function pinned(shape: FaceDoodleShape) {
+  if (shape.x === 0 && shape.y === 0 && shape.rotation === 0) return;
+  return { ...shape, x: 0, y: 0, rotation: 0 };
+}
+
 function pathOf(points: Pt[]) {
   if (points.length === 1) {
     const [p] = points;
@@ -105,6 +110,15 @@ export class FaceDoodleShapeUtil extends ShapeUtil<FaceDoodleShape> {
     const vecs = points.map((p) => new Vec(p.x, p.y));
     // A dot is a line from itself to itself
     return new Polyline2d({ points: vecs.length === 1 ? [vecs[0], vecs[0].clone()] : vecs });
+  }
+
+  // Its points are already in its parent's space, so it stays at 0, 0 with no
+  // rotation: a drag, nudge, align or flip can't take it off its face
+  override onBeforeCreate(next: FaceDoodleShape) {
+    return pinned(next);
+  }
+  override onBeforeUpdate(_prev: FaceDoodleShape, next: FaceDoodleShape) {
+    return pinned(next);
   }
 
   override canResize() {
