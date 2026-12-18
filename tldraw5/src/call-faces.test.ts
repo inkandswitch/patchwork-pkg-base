@@ -1,8 +1,14 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { Editor, createTLStore, defaultShapeUtils } from "@tldraw/tldraw";
+import { FaceDoodleShapeUtil, shapeVisibility } from "./face-doodles/FaceDoodleShape.tsx";
+import { CallStillShapeUtil } from "./face-doodles/CallStillShape.tsx";
+import { DOODLE_VERSION } from "./face-doodles/anchor.ts";
+import { setLive } from "./face-doodles/live.ts";
 import {
   KEY_JUMP_PX,
   KEY_STEP_PX,
   clear,
+  faceTakesPointer,
   keyed,
   ringing,
   MAX_SIZE,
@@ -10,6 +16,7 @@ import {
   moved,
   onScreen,
   rowAround,
+  shapeOver,
   sized,
   unplaced,
   type FacesState,
@@ -130,5 +137,70 @@ describe("keyed", () => {
     expect(keyed(spot, "Delete")).toBe("off");
     expect(keyed(spot, "Backspace")).toBe("off");
     expect(keyed(spot, "a")).toBe(null);
+  });
+});
+
+describe("a press on a live face", () => {
+  test("drags the face only with the select tool, and nothing drawn over it", () => {
+    expect(faceTakesPointer("select", false)).toBe(true);
+    expect(faceTakesPointer("select", true)).toBe(false);
+  });
+
+  test("with any other tool it's the canvas's: the pen draws on the face, the eraser erases", () => {
+    for (const tool of ["draw", "eraser", "hand", "geo", "laser"]) {
+      expect(faceTakesPointer(tool, false)).toBe(false);
+      expect(faceTakesPointer(tool, true)).toBe(false);
+    }
+  });
+});
+
+describe("a shape over a face", () => {
+  const shapeUtils = [...defaultShapeUtils, FaceDoodleShapeUtil, CallStillShapeUtil];
+  let editor: Editor;
+  beforeEach(() => {
+    editor = new Editor({
+      store: createTLStore({ shapeUtils }),
+      shapeUtils,
+      bindingUtils: [],
+      tools: [],
+      getContainer: () => document.body,
+      getShapeVisibility: shapeVisibility,
+    });
+    setLive({}, {});
+  });
+  afterEach(() => editor.dispose());
+
+  test("a filled shape over it is", () => {
+    editor.createShape({ type: "geo", x: 0, y: 0, props: { w: 100, h: 100, fill: "solid" } });
+    expect(shapeOver(editor, { x: 50, y: 50 })).toBe(true);
+  });
+
+  test("a line drawn across it is, near the line", () => {
+    editor.createShape({
+      type: "line",
+      x: 0,
+      y: 50,
+      props: {
+        points: {
+          a1: { id: "a1", index: "a1" as any, x: 0, y: 0 },
+          a2: { id: "a2", index: "a2" as any, x: 100, y: 0 },
+        },
+      },
+    });
+    expect(shapeOver(editor, { x: 50, y: 51 })).toBe(true);
+    expect(shapeOver(editor, { x: 50, y: 90 })).toBe(false);
+  });
+
+  test("the middle of a hollow frame round it isn't", () => {
+    editor.createShape({ type: "geo", x: 0, y: 0, props: { w: 100, h: 100, fill: "none" } });
+    expect(shapeOver(editor, { x: 50, y: 50 })).toBe(false);
+  });
+
+  test("a doodle whose face is lost (hidden at 0, 0) isn't", () => {
+    editor.createShape({
+      type: "face-doodle",
+      props: { version: DOODLE_VERSION, face: "s", anchors: [[-1, 0, 0]] },
+    });
+    expect(shapeOver(editor, { x: 0, y: 0 })).toBe(false);
   });
 });
