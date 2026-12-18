@@ -8,8 +8,9 @@ const found = new Map(); // room id → Promise<channel | null>
 
 /**
  * the channel for room `id`: {id, on(listener), off(listener), send(message),
- * title()}, listeners hearing {message, senderId}, title() what the room's
- * called (a promise). null when there isn't one
+ * title(), watchTitle(heard)}, listeners hearing {message, senderId}, title()
+ * what the room's called (a promise), watchTitle that and every rename. null
+ * when there isn't one
  */
 export function openChannel(id) {
   if (isKeyRoom(id)) return Promise.resolve(null);
@@ -48,5 +49,23 @@ function docChannel(handle, id) {
       handle.broadcast(message);
     },
     title: () => titleOf(handle),
+    // `heard(title)` now, and as the doc changes, the latest only, till the
+    // function this returns is called
+    watchTitle(heard) {
+      let asked = 0;
+      const ask = () => {
+        const now = ++asked;
+        titleOf(handle).then(
+          (title) => now === asked && heard(title),
+          () => {},
+        );
+      };
+      ask();
+      handle.on("change", ask);
+      return () => {
+        asked = -1;
+        handle.off("change", ask);
+      };
+    },
   };
 }

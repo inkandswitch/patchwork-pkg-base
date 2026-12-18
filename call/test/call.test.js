@@ -6,14 +6,17 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function fakeHandle(url, doc = {}) {
   const listeners = new Set();
+  const changes = new Set();
   return {
     url,
     doc: () => doc,
     broadcast: vi.fn(),
-    on: vi.fn((name, fn) => name === "ephemeral-message" && listeners.add(fn)),
-    off: vi.fn((name, fn) => listeners.delete(fn)),
+    on: vi.fn((name, fn) => (name === "ephemeral-message" ? listeners : name === "change" ? changes : new Set()).add(fn)),
+    off: vi.fn((name, fn) => (listeners.delete(fn), changes.delete(fn))),
     emit: (message, senderId = "their-tab") => listeners.forEach((fn) => fn({ message, senderId })),
+    change: (next) => ((doc = next), changes.forEach((fn) => fn({ doc }))),
     listeners,
+    changes,
   };
 }
 
@@ -108,8 +111,9 @@ describe("hearing a room", () => {
     one(); // twice is once
     expect(handle.off).not.toHaveBeenCalled();
     two();
-    expect(handle.off).toHaveBeenCalledTimes(1);
+    expect(handle.off).toHaveBeenCalledWith("ephemeral-message", expect.any(Function));
     expect(handle.listeners.size).toBe(0);
+    expect(handle.changes.size).toBe(0);
   });
 
   test("a version of a doc is the same room", async () => {
@@ -118,7 +122,7 @@ describe("hearing a room", () => {
     engine.hearRoom(url);
     await tick();
     expect(globalThis.repo.find).toHaveBeenCalledTimes(1);
-    expect(handles.get(url).on).toHaveBeenCalledTimes(1);
+    expect(handles.get(url).on.mock.calls.filter(([name]) => name === "ephemeral-message")).toHaveLength(1);
   });
 
   test("a key room is heard as nothing, for now", async () => {
@@ -141,6 +145,31 @@ describe("names", () => {
     off();
     expect(engine.call.nameOf(url)).toBe("the doc");
     expect(engine.call.nameOf(generateAutomergeUrl())).toBe("");
+  });
+
+  test("the doc's title as it is now, renamed while it's heard", async () => {
+    const url = generateAutomergeUrl();
+    const handle = fakeHandle(url, { title: "the doc" });
+    handles.set(url, handle);
+    const off = engine.hearRoom(url, { onScreen: true });
+    await vi.waitFor(() => expect(engine.call.nameOf(url)).toBe("the doc"));
+    handle.change({ title: "renamed" });
+    await vi.waitFor(() => expect(engine.call.nameOf(url)).toBe("renamed"));
+    off();
+    expect(handle.changes.size).toBe(0);
+  });
+
+  test("heard again after a rename it missed, it's the new title", async () => {
+    const url = generateAutomergeUrl();
+    const handle = fakeHandle(url, { title: "the doc" });
+    handles.set(url, handle);
+    let off = engine.hearRoom(url, { onScreen: true });
+    await vi.waitFor(() => expect(engine.call.nameOf(url)).toBe("the doc"));
+    off();
+    handle.change({ title: "renamed" });
+    off = engine.hearRoom(url, { onScreen: true });
+    await vi.waitFor(() => expect(engine.call.nameOf(url)).toBe("renamed"));
+    off();
   });
 });
 
