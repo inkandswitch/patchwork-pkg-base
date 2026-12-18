@@ -66,8 +66,8 @@
   opacity: 0.7;
 }
 
-/* Faces of the people in your call, placed in the canvas (CallFaces.tsx).
-   The layer is click-through; only a face is not. */
+/* Faces of the people in your call, placed in the canvas (CallFaces.tsx), in page space
+   under the shapes. The layer is click-through; only a face is not. */
 .tldraw5-call-face {
   position: absolute;
   border-radius: 50%;
