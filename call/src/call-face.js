@@ -63,7 +63,9 @@ export function CallFace(element) {
         const video = element.querySelector("video");
         if (video === shownVideo) return;
         release?.();
-        release = video ? show(mine, video, { mirrored: mirror }) : undefined;
+        // only yours is shown as a mirror shows you (styles.css: [data-mine]);
+        // anyone else's is as it comes, whatever no-mirror says
+        release = video ? show(mine, video, { mirrored: mirror && id() === "me" }) : undefined;
         shownVideo = video;
       };
       const looking = new MutationObserver(look);
