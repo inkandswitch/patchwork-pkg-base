@@ -354,6 +354,28 @@ does this (`tldraw5/src/CallFaces.tsx`); copy it.
    face. Someone who takes your face off isn't overruled: it stays off till you
    join again, and you're offered "Put your face on the canvas" meanwhile.
 
+5. **Draw on faces, and keep a still of whoever leaves.** For a canvas that
+   follows faces (cat ears, doodles), subscribe with functions, like the media
+   subscriptions below (same window only):
+
+   ```js
+   const off = subscribe(element, {
+     type: "patchwork:call-face-points",
+     url: handle.url,
+     wanted: [session, ...],  // call ids ("session" in people) to find the face of
+     onPoints: (points) => {}, // {[session]: [{x, y, z}] | null}, as they change
+     onLeft: (left) => {},     // {key, session, contact, name, colour, avatar,
+                               //  spot, picture, points, leftAt}
+   }, () => {});
+   ```
+
+   `onPoints` is the face's points, in the shown picture's own space. A face
+   that has never been found is missing. `onLeft` is called on exactly one
+   screen showing this canvas when someone who had a spot on it leaves: the
+   leaver's own screen if they hang up, else the lowest session showing it.
+   `picture` is their last frame as a png `Blob` (or `null`), `points` the
+   face found in it (or `null`), `spot` where they were on the canvas.
+
 **How the layout is shared.** The first time anything places a face, the call
 makes an automerge doc for itself (the *layout doc*) in the page's repo, and
 adds its url to the "here" message that it already sends over the room's

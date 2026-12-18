@@ -2,6 +2,19 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateAutomergeUrl } from "@automerge/automerge-repo/slim";
 import { subscribe } from "@inkandswitch/patchwork-providers";
 
+const mocks = vi.hoisted(() => ({
+  track: vi.fn(),
+  pointsOfPicture: vi.fn(),
+  lastFrame: vi.fn(),
+  frameNow: vi.fn(),
+}));
+vi.mock("../src/engine/points.js", () => ({ track: mocks.track, pointsOfPicture: mocks.pointsOfPicture }));
+vi.mock("../src/engine/shown.js", async (original) => ({
+  ...(await original()),
+  lastFrame: mocks.lastFrame,
+  frameNow: mocks.frameNow,
+}));
+
 const KEY = "lattice-wm:call";
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 // subscriptions answer over a MessagePort: a few turns to arrive
@@ -309,6 +322,163 @@ describe("the controls, for anything to read and set", () => {
     const unsubscribe = subscribe(deep, { type: "patchwork:call-mic", process }, (value) => answers.push(value));
     await settle();
     expect(answers.at(-1)).toEqual({ processing: true });
+    unsubscribe();
+  });
+});
+
+describe("the points of faces, and who left", () => {
+  const frame = () => ({ toBlob: (done, type) => done(new Blob(["png"], { type })) });
+  const subscription = (url, extra = {}) => {
+    const lefts = [];
+    const pointed = [];
+    const unsubscribe = subscribe(
+      deep,
+      {
+        type: "patchwork:call-face-points",
+        url,
+        wanted: ["a"],
+        onPoints: (points) => pointed.push(points),
+        onLeft: (left) => lefts.push(left),
+        ...extra,
+      },
+      () => {},
+    );
+    return { lefts, pointed, unsubscribe };
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("navigator", {
+      ...globalThis.navigator,
+      mediaDevices: { getUserMedia: () => Promise.reject(new Error("no media here")), enumerateDevices: async () => [] },
+    });
+    vi.stubGlobal(
+      "MediaStream",
+      class extends (globalThis.MediaStream ?? Object) {
+        getTracks = () => [];
+        getVideoTracks = () => [];
+      },
+    );
+    mocks.track.mockReset().mockReturnValue(() => {});
+    mocks.pointsOfPicture.mockReset().mockResolvedValue([{ x: 1, y: 2, z: 0 }]);
+    mocks.lastFrame.mockReset().mockReturnValue(frame());
+    mocks.frameNow.mockReset().mockReturnValue(frame());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("face points are handed to onPoints", async () => {
+    const canvas = generateAutomergeUrl();
+    const { pointed, unsubscribe } = subscription(canvas);
+    await settle();
+    expect(mocks.track).toHaveBeenCalledTimes(1);
+    expect(mocks.track.mock.calls[0][0]()).toEqual(["a"]);
+    mocks.track.mock.calls[0][1]({ a: [{ x: 0, y: 0, z: 0 }], b: null });
+    expect(pointed).toEqual([{ a: [{ x: 0, y: 0, z: 0 }], b: null }]);
+    unsubscribe();
+  });
+
+  test("it's ignored without functions to call", async () => {
+    subscription(generateAutomergeUrl(), { onLeft: undefined });
+    await settle();
+    expect(mocks.track).not.toHaveBeenCalled();
+  });
+
+  test("letting go stops tracking, and hears no more leavings", async () => {
+    const stopTracking = vi.fn();
+    mocks.track.mockReturnValue(stopTracking);
+    const canvas = generateAutomergeUrl();
+    const { lefts, unsubscribe } = subscription(canvas);
+    await settle();
+    unsubscribe();
+    await settle();
+    expect(stopTracking).toHaveBeenCalled();
+    await engine.join(generateAutomergeUrl());
+    vi.spyOn(engine.call, "spots").mockReturnValue({ [engine.call.personKey("me")]: { x: 1, y: 2, size: 3 } });
+    engine.hangUp();
+    await settle();
+    expect(lefts).toEqual([]);
+  });
+
+  test("a hang-up gives onLeft to the leaver's own screen, with the frame now", async () => {
+    const canvas = generateAutomergeUrl();
+    const { lefts, unsubscribe } = subscription(canvas);
+    await settle();
+    await engine.join(generateAutomergeUrl());
+    const session = engine.call.get().id;
+    const key = engine.call.personKey("me");
+    const spot = { x: 1, y: 2, size: 3 };
+    vi.spyOn(engine.call, "spots").mockReturnValue({ [key]: spot });
+    engine.hangUp();
+    await settle();
+    expect(mocks.frameNow).toHaveBeenCalledWith(session);
+    expect(mocks.lastFrame).not.toHaveBeenCalled();
+    expect(lefts).toHaveLength(1);
+    expect(lefts[0]).toMatchObject({ key, session, spot, points: [{ x: 1, y: 2, z: 0 }] });
+    expect(lefts[0].picture).toBeInstanceOf(Blob);
+    expect(lefts[0].picture.type).toBe("image/png");
+    expect(typeof lefts[0].leftAt).toBe("number");
+    unsubscribe();
+  });
+
+  test("no frame, no picture or points", async () => {
+    mocks.frameNow.mockReturnValue(null);
+    const { lefts, unsubscribe } = subscription(generateAutomergeUrl());
+    await settle();
+    await engine.join(generateAutomergeUrl());
+    vi.spyOn(engine.call, "spots").mockReturnValue({ [engine.call.personKey("me")]: { x: 1, y: 2, size: 3 } });
+    engine.hangUp();
+    await settle();
+    expect(lefts[0]).toMatchObject({ picture: null, points: null });
+    unsubscribe();
+  });
+
+  test("no spot on this canvas, no onLeft", async () => {
+    const { lefts, unsubscribe } = subscription(generateAutomergeUrl());
+    await settle();
+    await engine.join(generateAutomergeUrl());
+    vi.spyOn(engine.call, "spots").mockReturnValue({});
+    engine.hangUp();
+    await settle();
+    expect(lefts).toEqual([]);
+    unsubscribe();
+  });
+
+  test("not the keeper, no onLeft", async () => {
+    const canvas = generateAutomergeUrl();
+    const { lefts, unsubscribe } = subscription(canvas);
+    await settle();
+    const room = generateAutomergeUrl();
+    await engine.join(room);
+    vi.stubGlobal(
+      "RTCPeerConnection",
+      class {
+        connectionState = "new";
+        signalingState = "stable";
+        localDescription = null;
+        remoteDescription = null;
+        addTransceiver() {
+          const sender = { track: null, replaceTrack: async () => {}, setParameters: async () => {}, getParameters: () => ({ encodings: [{}] }) };
+          return { sender, receiver: { track: null }, mid: null, direction: "sendrecv", setCodecPreferences() {} };
+        }
+        createDataChannel() {
+          return { readyState: "connecting", send() {}, close() {}, addEventListener() {} };
+        }
+        getTransceivers() {
+          return [];
+        }
+        async setLocalDescription() {}
+        async setRemoteDescription() {}
+        async addIceCandidate() {}
+        close() {}
+      },
+    );
+    here(room, "0000-them");
+    await settle();
+    expect(engine.call.peers().map((peer) => peer.id)).toEqual(["0000-them"]);
+    vi.spyOn(engine.call, "spots").mockReturnValue({ "0000-them": { x: 1, y: 2, size: 3 } });
+    // they hang up: only they keep their own face
+    handles.get(room).emit({ [KEY]: "bye", from: "0000-them" });
+    await settle();
+    expect(lefts).toEqual([]);
     unsubscribe();
   });
 });
