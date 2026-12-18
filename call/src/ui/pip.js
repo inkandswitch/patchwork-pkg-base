@@ -11,12 +11,18 @@
 // so it's drawn there with the page's styles and theme copied in, and solid
 // told to hear its events (they're heard on a document, and this isn't the
 // page's)
-import { createEffect, createRoot, For, on, onCleanup, Show } from "solid-js";
+//
+// each face there has its doodles from the canvas over it (pip-doodles.js),
+// bending with it: it's tracked in the window's own video
+import { createEffect, createRoot, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { clearDelegatedEvents, delegateEvents, DelegatedEvents, render } from "solid-js/web";
 import html from "solid-js/html";
 import { call, hangUp, setCamera, setMic } from "../engine/call.js";
 import { pipWindow, setPipWindow } from "../engine/pip.js";
+import { track } from "../engine/points.js";
+import { doodledSessions } from "../engine/doodles.js";
 import { Face, Picture, Wiggle } from "./ui.js";
+import { PipDoodles } from "./pip-doodles.js";
 import { icon } from "./icons.js";
 
 // to start with: a little 4:3, as meet's is
@@ -165,7 +171,7 @@ export function holdPip(from) {
 /**
  * the call, in the window: a screen being shared, or everyone else's faces
  * as many across as down; you in the corner (alone, you fill it); and your
- * mic, camera and hanging up
+ * mic, camera and hanging up. each face with its doodles over it
  */
 export function CallPip() {
   const others = () => call.peers();
@@ -174,10 +180,22 @@ export function CallPip() {
   const columns = () => Math.ceil(Math.sqrt(Math.max(1, others().length)));
   const mic = () => !!call.get()?.mic;
   const camera = () => !!call.get()?.camera;
+  const mine = () => call.get()?.id;
+
+  // the faces shown that have doodles, tracked in the window's videos while
+  // it's open: their points by session
+  const [points, setPoints] = createSignal({});
+  const shown = () => [...(sharing() ? [] : others().map((peer) => peer.id)), mine()].filter(Boolean);
+  const wanted = () => {
+    const doodled = new Set(doodledSessions());
+    return shown().filter((session) => doodled.has(session));
+  };
+  onCleanup(track(wanted, setPoints, { space: "video" }));
 
   const Tile = (peer) => html`<div class="patchwork-call-pip-tile">
     <${Wiggle} id=${peer.id} speaking=${() => peer.speaking} />
     <${Face} id=${peer.id} shape="tile" muted=${false} title=${false} />
+    <${PipDoodles} session=${() => peer.id} mirrored=${false} points=${() => points()[peer.id] ?? null} />
     <span class="patchwork-call-pip-name">
       <span class="patchwork-call-pip-name-text">${() => peer.name}</span>
       <${Show} when=${() => !peer.mic}><span aria-label="muted">${icon("mic-off", 11)}</span><//>
@@ -189,7 +207,7 @@ export function CallPip() {
       <${Show}
         when=${sharing}
         keyed
-        fallback=${html`<div class="patchwork-call-pip-grid" style=${() => ({ "--columns": String(columns()) })}>
+        fallback=${() => html`<div class="patchwork-call-pip-grid" style=${() => ({ "--columns": String(columns()) })}>
           <${For} each=${others}>${Tile}<//>
         </div>`}
       >
@@ -198,6 +216,7 @@ export function CallPip() {
       <div class="patchwork-call-pip-me">
         <${Wiggle} id="me" speaking=${() => call.get()?.speaking} />
         <${Face} id="me" shape="tile" muted=${false} title=${false} />
+        <${PipDoodles} session=${mine} mirrored=${true} points=${() => points()[mine()] ?? null} />
         <${Show} when=${alone}>
           <span class="patchwork-call-pip-name"><span class="patchwork-call-pip-name-text">no one else here yet</span></span>
         <//>

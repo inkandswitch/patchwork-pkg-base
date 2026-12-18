@@ -4,6 +4,8 @@ import { createSignal } from "solid-js";
 const [inCall, setInCall] = createSignal(null);
 const [peers, setPeers] = createSignal([]);
 const [screens, setScreens] = createSignal({});
+const [streams, setStreams] = createSignal({});
+const [local, setLocal] = createSignal(null);
 const setMic = vi.fn((on) => setInCall({ ...inCall(), mic: on }));
 const setCamera = vi.fn();
 const hangUp = vi.fn(() => setInCall(null));
@@ -13,8 +15,8 @@ vi.mock("../src/engine/call.js", () => {
     peers: () => peers(),
     me: () => ({ name: "me" }),
     sharp: () => false,
-    local: () => null,
-    stream: () => null,
+    local: () => local(),
+    stream: (id) => streams()[id] ?? null,
     screen: (id) => screens()[id] ?? null,
     nameOf: () => "the project",
     settings: { floating: {} },
@@ -40,7 +42,30 @@ vi.mock("../src/engine/call.js", () => {
   };
 });
 
+// the tracker (points.js): what it's asked for, and a way to say where the
+// faces are; and the doodles the canvases say (doodles.js), by session
+const { tracking, said } = vi.hoisted(() => ({ tracking: { list: [] }, said: { doodles: {} } }));
+vi.mock("../src/engine/points.js", () => ({
+  track: vi.fn((wanted, onPoints, options) => {
+    const tracker = { wanted, onPoints, options, stop: vi.fn() };
+    tracking.list.push(tracker);
+    return tracker.stop;
+  }),
+}));
+vi.mock("../src/engine/doodles.js", () => ({
+  doodlesOf: (session) => said.doodles[session] ?? [],
+  doodledSessions: () => Object.keys(said.doodles),
+}));
+// doodlePath as it is, seen
+vi.mock("../src/ui/doodle-paths.js", async (actual) => {
+  const real = await actual();
+  return { doodlePath: vi.fn(real.doodlePath) };
+});
+
 const { openPip, closePip, holdPip, canPip, pipOpen } = await import("../src/ui/pip.js");
+const { pipVideo } = await import("../src/engine/pip-videos.js");
+const { doodlePath } = await import("../src/ui/doodle-paths.js");
+const { CANONICAL } = await import("./canonical.fixture.js");
 const { pipWindow, onPipChange } = await import("../src/engine/pip.js");
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -55,15 +80,20 @@ function fakeWindow() {
   win.cancelAnimationFrame = vi.fn();
   win.getComputedStyle = (el) => getComputedStyle(el);
   win.devicePixelRatio = 2;
+  win.MutationObserver = MutationObserver;
   Object.defineProperty(win.document, "defaultView", { value: win });
   return win;
 }
 
 let requestWindow, actions;
 beforeEach(() => {
-  setInCall({ room: "automerge:room", mic: true, camera: false });
+  setInCall({ id: "my-session", room: "automerge:room", mic: true, camera: false });
   setPeers([]);
   setScreens({});
+  setStreams({});
+  setLocal(null);
+  tracking.list = [];
+  said.doodles = {};
   requestWindow = vi.fn(async () => fakeWindow());
   vi.stubGlobal("documentPictureInPicture", { requestWindow });
   actions = {};
@@ -239,5 +269,152 @@ describe("held by the provider", () => {
     stop();
     expect(win.close).toHaveBeenCalled();
     stop = () => {};
+  });
+});
+
+describe("face doodles in it", () => {
+  const doodle = { version: 1, anchors: [[0, 1, 0], [0, 0, 1]], color: "#f0a", width: 0.01 };
+  // a face, in equal units of a 1280×720 video
+  const face = CANONICAL.map(({ x, y }) => ({ x: x + 0.3, y, z: 0 }));
+  // the video's size, and its box's (happy-dom gives none)
+  const sized = (video, width = 1280, height = 720, box = [200, 150]) => {
+    Object.defineProperty(video, "videoWidth", { value: width, configurable: true });
+    Object.defineProperty(video, "videoHeight", { value: height, configurable: true });
+    Object.defineProperty(video, "clientWidth", { value: box[0], configurable: true });
+    Object.defineProperty(video, "clientHeight", { value: box[1], configurable: true });
+    return video;
+  };
+  const tileOf = (id) => pipDoc().querySelector(`[data-call-id='${id}']`).closest(".patchwork-call-pip-tile, .patchwork-call-pip-me");
+  const videoIn = (id) => tileOf(id).querySelector(".patchwork-call-face video");
+  const pathsIn = (id) => [...tileOf(id).querySelectorAll("svg.patchwork-call-pip-doodles path")];
+  const tracker = () => tracking.list[0];
+
+  test("one tracker, in the video's space, wanting the faces shown that have doodles", async () => {
+    setPeers([
+      { id: "a", name: "ana", mic: true },
+      { id: "b", name: "bo", mic: true },
+    ]);
+    said.doodles = { a: [doodle], "my-session": [doodle], elsewhere: [doodle] };
+    const win = await openPip();
+    expect(tracking.list.length).toBe(1);
+    expect(tracker().options).toEqual({ space: "video" });
+    expect([...tracker().wanted()].sort()).toEqual(["a", "my-session"]);
+    // (asked afresh: what's doodled changes)
+    said.doodles = { b: [doodle] };
+    expect([...tracker().wanted()]).toEqual(["b"]);
+    win.close();
+    expect(tracker().stop).toHaveBeenCalled();
+  });
+
+  test("each face's video is shown to the tracker under its session, till the window closes", async () => {
+    setPeers([{ id: "a", name: "ana", mic: true, camera: true }]);
+    setStreams({ a: new MediaStream() });
+    setLocal(new MediaStream());
+    const win = await openPip();
+    await tick();
+    expect(pipVideo("a")).toBe(videoIn("a"));
+    expect(pipVideo("my-session")).toBe(videoIn("me"));
+    win.close();
+    expect(pipVideo("a")).toBe(null);
+    expect(pipVideo("my-session")).toBe(null);
+  });
+
+  test("a video that comes later is shown when it does, and let go when it goes", async () => {
+    setPeers([{ id: "a", name: "ana", mic: true, camera: true }]);
+    await openPip();
+    await tick();
+    expect(pipVideo("a")).toBe(null);
+    setStreams({ a: new MediaStream() });
+    await tick();
+    expect(pipVideo("a")).toBe(videoIn("a"));
+    setStreams({});
+    await tick();
+    expect(pipVideo("a")).toBe(null);
+  });
+
+  test("a face's doodle, drawn over its tile as doodlePath has it", async () => {
+    setPeers([{ id: "a", name: "ana", mic: true, camera: true }]);
+    setStreams({ a: new MediaStream() });
+    said.doodles = { a: [doodle] };
+    await openPip();
+    await tick();
+    sized(videoIn("a"));
+    tracker().onPoints({ a: face });
+    const svg = tileOf("a").querySelector("svg.patchwork-call-pip-doodles");
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    const expected = doodlePath(doodle, face, {
+      videoWidth: 1280,
+      videoHeight: 720,
+      boxWidth: 200,
+      boxHeight: 150,
+      position: [0.5, 0.5],
+      mirrored: false,
+    });
+    const paths = pathsIn("a");
+    expect(paths.length).toBe(1);
+    expect(paths[0].getAttribute("d")).toBe(expected.d);
+    expect(paths[0].getAttribute("stroke")).toBe("#f0a");
+    expect(Number(paths[0].getAttribute("stroke-width"))).toBeCloseTo(expected.width);
+    expect(paths[0].getAttribute("fill")).toBe("none");
+    expect(paths[0].getAttribute("stroke-linecap")).toBe("round");
+    expect(paths[0].getAttribute("stroke-linejoin")).toBe("round");
+
+    // lost: nothing drawn
+    tracker().onPoints({ a: null });
+    expect(pathsIn("a").length).toBe(0);
+  });
+
+  test("a doodle that can't be drawn draws nothing", async () => {
+    setPeers([{ id: "a", name: "ana", mic: true, camera: true }]);
+    setStreams({ a: new MediaStream() });
+    said.doodles = { a: [doodle] };
+    await openPip();
+    await tick();
+    sized(videoIn("a"));
+    doodlePath.mockReturnValueOnce(null);
+    tracker().onPoints({ a: face });
+    expect(pathsIn("a").length).toBe(0);
+  });
+
+  test("yours, in the corner, mirrored as you're shown", async () => {
+    setLocal(new MediaStream());
+    said.doodles = { "my-session": [doodle] };
+    await openPip();
+    await tick();
+    sized(videoIn("me"));
+    doodlePath.mockClear();
+    tracker().onPoints({ "my-session": face });
+    expect(doodlePath).toHaveBeenCalledWith(doodle, face, expect.objectContaining({ mirrored: true }));
+    expect(pathsIn("me").length).toBe(1);
+  });
+
+  test("a screen being shared: no doodles over it, and its face not wanted", async () => {
+    setPeers([{ id: "a", name: "ana", mic: true, camera: true, screen: true }]);
+    setScreens({ a: new MediaStream() });
+    setStreams({ a: new MediaStream() });
+    said.doodles = { a: [doodle] };
+    await openPip();
+    await tick();
+    expect(pipDoc().querySelector(".patchwork-call-pip-screen svg.patchwork-call-pip-doodles")).toBe(null);
+    expect([...tracker().wanted()]).toEqual([]);
+    expect(pipVideo("a")).toBe(null);
+  });
+
+  test("a screen shared while it's open: their tile's let go, and back as it stops", async () => {
+    setPeers([{ id: "a", name: "ana", mic: true, camera: true }]);
+    setStreams({ a: new MediaStream() });
+    said.doodles = { a: [doodle] };
+    await openPip();
+    await tick();
+    expect(pipVideo("a")).toBe(videoIn("a"));
+    setScreens({ a: new MediaStream() });
+    await tick();
+    expect(pipDoc().querySelector(".patchwork-call-pip-tile")).toBe(null);
+    expect(pipVideo("a")).toBe(null);
+    expect([...tracker().wanted()]).toEqual([]);
+    setScreens({});
+    await tick();
+    expect(pipVideo("a")).toBe(videoIn("a"));
+    expect([...tracker().wanted()]).toEqual(["a"]);
   });
 });
