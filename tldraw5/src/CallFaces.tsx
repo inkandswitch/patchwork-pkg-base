@@ -297,7 +297,7 @@ function CallFacesButtons({ docUrl, element, state, room }: Context) {
   );
 }
 
-function CallFaces({ docUrl, element, state }: Context) {
+function CallFaces({ docUrl, element, state, room }: Context) {
   const editor = useEditor();
   const send = useCallback(
     (spots: Changes) => sendSpots(element, docUrl, spots),
@@ -332,7 +332,7 @@ function CallFaces({ docUrl, element, state }: Context) {
   }, [state.spots]);
 
   useFacePoints({ docUrl, element, state, pending });
-  useOrphanSweep(state);
+  useOrphanSweep(state, room);
 
   if (!state.here) return null;
   const placed = state.people.filter((person) => state.spots[person.key]);
@@ -568,22 +568,35 @@ type FacePointsSelector = {
 
 /**
  * Every 5 seconds in the call, deletes the live doodles of faces that have
- * been gone from it for 15 (someone left and nobody kept their face). A call
- * package that doesn't say people's sessions can't tell who's gone, so then
- * nothing's swept.
+ * been gone from it for 15 (someone left and nobody kept their face). Only
+ * faces this screen has seen in its own call, and only while that call is
+ * using this canvas (it's the call on this canvas, or it's placed faces
+ * here): someone in another call, looking at a canvas where a group doodles,
+ * sweeps none of theirs. A call package that doesn't say people's sessions
+ * can't tell who's gone, so then nothing's swept.
  */
-function useOrphanSweep(state: FacesState) {
+function useOrphanSweep(state: FacesState, room: RoomState | null) {
   const editor = useEditor();
   const peopleNow = useRef(state.people);
   peopleNow.current = state.people;
+  const usingNow = useRef(false);
+  usingNow.current = !!room?.here || Object.keys(state.spots).length > 0;
+  // (seen afresh each call you join: your session's new each time)
+  const mySession = state.people.find((person) => person.me)?.session;
   useEffect(() => {
     if (!state.here) return;
     const firstMissing = new Map<string, number>();
+    const seen = new Set<string>();
     const timer = setInterval(() => {
       const people = peopleNow.current;
       if (people.some((person) => !person.session)) return;
+      if (!usingNow.current) {
+        // (it starts again from nothing when it's used again)
+        firstMissing.clear();
+        return;
+      }
       const doodles = allDoodles(editor).filter((doodle) => doodle.props.face);
-      const gone = orphans(doodles, people, firstMissing, Date.now());
+      const gone = orphans(doodles, people, firstMissing, seen, Date.now());
       if (!gone.length) return;
       editor.run(() => editor.deleteShapes(gone), {
         history: "ignore",
@@ -591,5 +604,5 @@ function useOrphanSweep(state: FacesState) {
       });
     }, 5000);
     return () => clearInterval(timer);
-  }, [state.here, editor]);
+  }, [state.here, mySession, editor]);
 }

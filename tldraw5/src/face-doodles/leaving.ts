@@ -255,22 +255,33 @@ export function reclaim(editor: Editor, still: CallStillShape, session: string):
 }
 
 /**
- * The live doodles whose face hasn't been in the call for over 15 seconds.
- * `firstMissing` (when each face was first seen gone) is kept up in place.
+ * The live doodles whose face was in this call and hasn't been for over 15
+ * seconds. A face never seen in it is someone else's call's, and is left be;
+ * and alone in the call, nothing is.
+ * `seen` (every session seen in the call) and `firstMissing` (when each face
+ * was first seen gone) are kept up in place.
  */
 export function orphans(
   doodles: FaceDoodleShape[],
   people: Person[],
   firstMissing: Map<string, number>,
+  seen: Set<string>,
   now: number,
 ): TLShapeId[] {
-  const here = new Set(people.map((person) => person.session).filter(Boolean));
+  const here = new Set(people.map((person) => person.session).filter((session): session is string => !!session));
+  for (const session of here) seen.add(session);
+  // Nobody else in the call: likelier you've lost the network, or slept, than
+  // that they've all gone (the call says they're "lost"). Nothing's an orphan
+  if (!people.some((person) => !person.me)) {
+    firstMissing.clear();
+    return [];
+  }
   const faces = new Set(doodles.map((doodle) => doodle.props.face).filter(Boolean));
   for (const face of firstMissing.keys()) {
     if (here.has(face) || !faces.has(face)) firstMissing.delete(face);
   }
   for (const face of faces) {
-    if (!here.has(face) && !firstMissing.has(face)) firstMissing.set(face, now);
+    if (seen.has(face) && !here.has(face) && !firstMissing.has(face)) firstMissing.set(face, now);
   }
   return doodles
     .filter((doodle) => {
