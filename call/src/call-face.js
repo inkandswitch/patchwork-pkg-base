@@ -54,15 +54,23 @@ export function CallFace(element) {
       if (!points) return;
       const mine = session();
       if (!mine) return;
-      // Face renders after this, so look once it has
+      // Face puts its video in only while there's a stream, so watch for it
+      // coming and going. the last frame outlives the camera going off
+      // (shown.js keeps it after release)
       let release;
-      let frame = requestAnimationFrame(function look() {
+      let shownVideo;
+      const look = () => {
         const video = element.querySelector("video");
-        if (video) release = show(mine, video, { mirrored: mirror });
-        else frame = requestAnimationFrame(look);
-      });
+        if (video === shownVideo) return;
+        release?.();
+        release = video ? show(mine, video, { mirrored: mirror }) : undefined;
+        shownVideo = video;
+      };
+      const looking = new MutationObserver(look);
+      looking.observe(element, { childList: true, subtree: true });
+      look();
       onCleanup(() => {
-        cancelAnimationFrame(frame);
+        looking.disconnect();
         release?.();
       });
     });
