@@ -1540,6 +1540,15 @@ body[data-call-pip] {
 		}
 	}
 
+	/* a face's doodles (pip-doodles.js), over its video, under its name */
+	& .patchwork-call-pip-doodles {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+	}
+
 	& .patchwork-call-pip-name {
 		position: absolute;
 		left: 6px;
