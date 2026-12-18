@@ -326,6 +326,58 @@ describe("settings", () => {
     expect(JSON.parse(localStorage.getItem("patchwork-call:settings")).floating.me).toEqual({ x: 0.5, y: 0.5 });
     expect(JSON.parse(localStorage.getItem("lattice-wm:call")).faces).toBe("sidebar");
   });
+
+  test("noise is DeepFilterNet to begin with", () => {
+    expect(engine.call.settings.noise).toBe("deepfilternet");
+  });
+
+  test("the browser's, saved back when it was the default, isn't kept", async () => {
+    localStorage.setItem("patchwork-call:settings", JSON.stringify({ noise: "browser", faces: "sidebar" }));
+    await fresh();
+    expect(engine.call.settings.noise).toBe("deepfilternet");
+    expect(engine.call.settings.faces).toBe("sidebar");
+  });
+
+  test("saving anything else doesn't save the noise you didn't pick", async () => {
+    engine.setFloating("me", { x: 0.5, y: 0.5 });
+    const saved = JSON.parse(localStorage.getItem("patchwork-call:settings"));
+    expect(saved.noise).toBe(undefined);
+    expect(saved.noisePicked).toBe(undefined);
+  });
+
+  test("DeepFilterNet too much just once is the browser's for now, not saved", async () => {
+    let overload;
+    vi.doMock("../src/engine/noise.js", async (original) => ({
+      ...(await original()),
+      haveModel: async () => true,
+      suppressed: async (raw, { onOverload }) => ((overload = onOverload), raw),
+    }));
+    const track = () => ({ kind: "audio", enabled: true, stop() {}, getSettings: () => ({}) });
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = new MediaStream();
+      stream.addTrack(track());
+      return stream;
+    };
+    await fresh();
+    await engine.join(generateAutomergeUrl());
+    await vi.waitFor(() => expect(overload).toBeTypeOf("function"));
+    overload();
+    expect(engine.call.settings.noise).toBe("browser");
+    engine.setFloating("me", { x: 0.5, y: 0.5 });
+    engine.hangUp();
+    vi.doUnmock("../src/engine/noise.js");
+    await fresh();
+    expect(engine.call.settings.noise).toBe("deepfilternet");
+  });
+
+  test("noise you pick is kept", async () => {
+    engine.setNoise("none");
+    await fresh();
+    expect(engine.call.settings.noise).toBe("none");
+    engine.setNoise("deepfilternet");
+    await fresh();
+    expect(engine.call.settings.noise).toBe("deepfilternet");
+  });
 });
 
 describe("filling the panes", () => {

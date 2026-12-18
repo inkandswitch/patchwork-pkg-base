@@ -148,7 +148,12 @@ const {
       mic: string(saved.mic),
       // what's done about the noise round your voice (noise.js): DeepFilterNet,
       // with the browser's while it's downloading or if it can't be had
-      noise: isNoise(saved.noise) ? saved.noise : "deepfilternet",
+      noise: isNoise(saved.noisePicked) ? saved.noisePicked : "deepfilternet",
+      // what you picked for it, if you did: only that's saved. (it's not
+      // saved as noise, which held the browser's, the old default, for
+      // anyone who'd saved anything else, and held it after DeepFilterNet
+      // was too much just once)
+      noisePicked: isNoise(saved.noisePicked) ? saved.noisePicked : undefined,
       // which video effect (effects.js) is drawn on your camera: a plugin's
       // id, or "off"
       effect: string(saved.effect) || "off",
@@ -205,7 +210,7 @@ function saveSettings() {
     faces: settings.faces,
     camera: settings.camera,
     mic: settings.mic,
-    noise: settings.noise,
+    noisePicked: settings.noisePicked,
     effect: settings.effect,
     floating: settings.floating,
     send: settings.send,
@@ -577,7 +582,9 @@ async function getAudio() {
       onOverload: () => {
         if (!live.session) return;
         setState("call", "problem", "DeepFilterNet's too much for this computer: using the browser's");
-        setNoise("browser");
+        // for now, not saved: DeepFilterNet again next time
+        setSettings("noise", "browser");
+        refreshMic();
       },
     });
   } catch (error) {
@@ -661,9 +668,11 @@ async function refreshMic() {
 
 /** what's done about the noise round your voice: "browser", "deepfilternet" or "none" (noise.js) */
 export function setNoise(mode) {
-  if (!isNoise(mode) || settings.noise === mode) return;
-  setSettings("noise", mode);
+  if (!isNoise(mode)) return;
+  setSettings("noisePicked", mode);
   saveSettings();
+  if (settings.noise === mode) return;
+  setSettings("noise", mode);
   // downloaded now, chosen out of a call, so it's ready for the next
   if (mode === "deepfilternet" && !live.session) loadModel().catch(() => {});
   refreshMic();
