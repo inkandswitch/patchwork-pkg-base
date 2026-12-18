@@ -58,7 +58,7 @@ import {
 } from "./call-faces.ts";
 import { liveSpots, setLive } from "./face-doodles/live.ts";
 import type { Pt } from "./face-doodles/anchor.ts";
-import { doodlesBySession, wantedSessions } from "./face-doodles/convert.ts";
+import { doodlesBySession, doodlesKey as doodlesKeyOf, liveDoodlesOnPage, wantedSessions, type CallDoodle } from "./face-doodles/convert.ts";
 import {
   FACE_DOODLE_SHAPE_TYPE,
   type FaceDoodleShape,
@@ -584,16 +584,11 @@ function useFacePoints({
   const doodlesKey = useValue(
     "face doodles for the call",
     () => {
-      const shapes = editor
-        .getCurrentPageShapes()
-        .filter((shape): shape is FaceDoodleShape =>
-          editor.isShapeOfType(shape, FACE_DOODLE_SHAPE_TYPE),
-        );
       const util = editor.getShapeUtil(FACE_DOODLE_SHAPE_TYPE) as FaceDoodleShapeUtil;
       const colors = editor.getCurrentTheme().colors[editor.getColorMode()];
-      return JSON.stringify(
+      return doodlesKeyOf(
         doodlesBySession(
-          shapes,
+          liveDoodlesOnPage(editor),
           spots,
           (color) => getColorValue(colors, color, "solid"),
           (shape) => util.strokeWidth(shape),
@@ -653,7 +648,7 @@ type FacePointsSelector = {
   wanted: string[];
   // By session: what the call draws on each face (width is a fraction of the
   // face's spot size)
-  doodles: Record<string, { version: number; anchors: number[][]; color: string; width: number }[]>;
+  doodles: Record<string, CallDoodle[]>;
   onPoints: (points: Record<string, Pt[] | null>) => void;
   onLeft: (left: Left) => void;
 };

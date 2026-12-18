@@ -5,7 +5,7 @@ import { CANONICAL } from "./canonical.test-fixture";
 import { setLive } from "./live";
 import { FaceDoodleShapeUtil, type FaceDoodleShape } from "./FaceDoodleShape";
 import { CallStillShapeUtil } from "./CallStillShape";
-import { doodlesBySession, faceUnder, registerDoodling, wantedSessions } from "./convert";
+import { doodlesBySession, doodlesKey, faceUnder, liveDoodlesOnPage, registerDoodling, wantedSessions } from "./convert";
 import type { Person } from "../call-faces";
 
 const M = CANONICAL;
@@ -325,5 +325,45 @@ describe("doodlesBySession", () => {
     const result = doodlesBySession([doodle("a", [[2, 0.5, 0.25]], "green", 1)], spots, colorOf, strokeWidthOf);
     expect(result.a).toEqual([{ version: 1, anchors: [[2, 0.5, 0.25]], color: "#green", width: 3.5 / 200 }]);
     expect(result.a[0].width).toBeCloseTo(0.0175);
+  });
+});
+
+describe("liveDoodlesOnPage", () => {
+  const addDoodle = (face: string, parentId: string) =>
+    editor.createShape({
+      type: "face-doodle",
+      parentId: parentId as any,
+      props: { version: 1, face, anchors: [[0, 0.5, 0.5]], color: "red", size: "m" },
+    });
+
+  test("is the current page's doodles only, and follows the current page", () => {
+    const first = editor.getCurrentPageId();
+    editor.createPage({ name: "second" });
+    const second = editor.getPages().find((page) => page.id !== first)!.id;
+    addDoodle("a", first);
+    addDoodle("b", second);
+    expect(liveDoodlesOnPage(editor).map((d) => d.props.face)).toEqual(["a"]);
+    editor.setCurrentPage(second);
+    expect(liveDoodlesOnPage(editor).map((d) => d.props.face)).toEqual(["b"]);
+  });
+});
+
+describe("doodlesKey", () => {
+  const entry = { version: 1, anchors: [[0, 0.1234567890123, 0.5]], color: "#f00", width: 0.0175 };
+
+  test("is the JSON of what it's given", () => {
+    const bySession = { a: [entry, { ...entry, anchors: [[1, 0, 0]] }], b: [] };
+    expect(doodlesKey(bySession)).toBe(JSON.stringify(bySession));
+    expect(doodlesKey({})).toBe("{}");
+  });
+
+  test("writes a doodle's anchors out once, however often it's asked", () => {
+    const fresh = { ...entry, anchors: [[0, 0.3, 0.7]] };
+    const spy = vi.spyOn(JSON, "stringify");
+    doodlesKey({ a: [fresh] });
+    const calls = () => spy.mock.calls.filter(([value]) => value === fresh.anchors).length;
+    expect(calls()).toBe(1);
+    doodlesKey({ a: [{ ...fresh, width: 0.02 }] });
+    expect(calls()).toBe(1);
   });
 });

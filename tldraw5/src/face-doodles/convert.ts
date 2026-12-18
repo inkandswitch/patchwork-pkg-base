@@ -54,6 +54,33 @@ export function wantedSessions(doodles: FaceDoodleShape[], toolId: string, peopl
   return [...new Set(sessions.filter((session): session is string => !!session))].sort();
 }
 
+/** What the call draws of a doodle: the width is a fraction of the face's spot size. */
+export type CallDoodle = { version: number; anchors: number[][]; color: string; width: number };
+
+/** The live doodles on the current page (not other pages'). */
+export function liveDoodlesOnPage(editor: Editor): FaceDoodleShape[] {
+  return editor
+    .getCurrentPageShapes()
+    .filter((shape): shape is FaceDoodleShape => editor.isShapeOfType(shape, FACE_DOODLE_SHAPE_TYPE));
+}
+
+// Records are immutable, so a doodle's anchors (full precision, the bulk of
+// the text) are written out once however often the key is made
+const anchorsText = new WeakMap<number[][], string>();
+
+/** `JSON.stringify` of doodlesBySession's result, without redoing unchanged anchors. */
+export function doodlesKey(bySession: Record<string, CallDoodle[]>): string {
+  const sessions = Object.entries(bySession).map(([session, doodles]) => {
+    const entries = doodles.map((doodle) => {
+      let anchors = anchorsText.get(doodle.anchors);
+      if (anchors === undefined) anchorsText.set(doodle.anchors, (anchors = JSON.stringify(doodle.anchors)));
+      return `{"version":${JSON.stringify(doodle.version)},"anchors":${anchors},"color":${JSON.stringify(doodle.color)},"width":${JSON.stringify(doodle.width)}}`;
+    });
+    return `${JSON.stringify(session)}:[${entries.join(",")}]`;
+  });
+  return `{${sessions.join(",")}}`;
+}
+
 /**
  * What the call needs to draw each live doodle itself, by the face's session:
  * the stored anchors, the colour as the canvas draws it, and the stroke width
@@ -65,8 +92,8 @@ export function doodlesBySession(
   spots: Record<string, Spot>,
   colorOf: (color: TLDefaultColorStyle) => string,
   strokeWidthOf: (shape: FaceDoodleShape) => number,
-): Record<string, { version: number; anchors: number[][]; color: string; width: number }[]> {
-  const bySession: Record<string, { version: number; anchors: number[][]; color: string; width: number }[]> = {};
+): Record<string, CallDoodle[]> {
+  const bySession: Record<string, CallDoodle[]> = {};
   for (const shape of doodles) {
     const { face, version, anchors, color } = shape.props;
     const spot = face ? spots[face] : undefined;
