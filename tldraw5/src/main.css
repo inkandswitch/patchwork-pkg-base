@@ -66,6 +66,31 @@
   opacity: 0.7;
 }
 
+/* The call's own panel, as a fallback where nothing else shows it (CallFaces.tsx):
+   bottom left, above the zoom controls, so its menu has room to open upward. */
+.tldraw5-call-panel {
+  position: absolute;
+  inset-block-end: 52px;
+  inset-inline-start: 8px;
+  inline-size: min(280px, calc(100% - 16px));
+  pointer-events: all;
+  overflow: hidden;
+  border-radius: var(--tl-radius-4, 11px);
+  background: var(--studio-chrome-fill, var(--tl-color-panel));
+  box-shadow: var(--tl-shadow-2, 0 1px 6px rgb(0 0 0 / 0.25));
+}
+.tldraw5-call-panel:has(> [data-sidebar-size="none"]),
+.tldraw5-call-panel:not(:has(> [data-sidebar-size])) {
+  display: none;
+}
+.tldraw5-call-panel > patchwork-view {
+  display: block;
+}
+/* (its own top rule is for a sidebar, under what's above it) */
+.tldraw5-call-panel .patchwork-call-panel {
+  border-block-start: 0;
+}
+
 /* Faces of the people in your call, placed in the canvas (CallFaces.tsx), in page space
    under the shapes. The layer is click-through; only a face is not. */
 .tldraw5-call-face {
