@@ -353,6 +353,12 @@
   border-left: none;
 }
 
+/* `&display=minimal`: the main view on its own, so no divider at all. */
+.frame-shell[data-display="minimal"] .document-view,
+.frame__main-column[data-display="minimal"] .document-view {
+  border-left: none;
+}
+
 .document-view patchwork-view {
   display: block;
   width: 100%;

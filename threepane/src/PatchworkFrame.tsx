@@ -52,6 +52,7 @@ import { reportMalformedConfig } from "./account/reportMalformedConfig";
 import { ensureFrameStyles } from "./ensureFrameStyles";
 import { useHandleDoc } from "./hooks/useHandleDoc";
 import { CALL_PROVIDER } from "./datatypes";
+import { useDisplay } from "./display";
 
 type SelectedView = {
   url: AutomergeUrl;
@@ -114,6 +115,9 @@ export function PatchworkFrame({
 }) {
   ensureFrameStyles();
   const accountDocUrl = handle.url;
+  // `&display=minimal` in the url: only the main document's view (display.ts)
+  const display = useDisplay();
+  const minimal = () => display() === "minimal";
 
   const [accountProviderElement, setAccountProviderElement] =
     createSignal<HTMLElement>();
@@ -147,11 +151,13 @@ export function PatchworkFrame({
   );
 
   return (
-    <div class="frame-shell">
-      <aside class="frame-warning-banner">
-        research grade software. do not share links. sharing a doc is sharing
-        your account.
-      </aside>
+    <div class="frame-shell" data-display={display()}>
+      <Show when={!minimal()}>
+        <aside class="frame-warning-banner">
+          research grade software. do not share links. sharing a doc is sharing
+          your account.
+        </aside>
+      </Show>
       <div class="frame">
         {/*
         Outermost providers: wrap both sidebars and the main area so that
@@ -195,6 +201,7 @@ export function PatchworkFrame({
                       handle={handle}
                       repo={repo}
                       documentAreaHost={props.documentAreaHost}
+                      minimal={minimal}
                     />
                   </Show>
                 </patchwork-view>
@@ -211,6 +218,8 @@ function PatchworkFrameInner(props: {
   handle: DocHandle<AccountDoc>;
   repo: Repo;
   documentAreaHost?: string;
+  /** Only the main document's view: no sidebars, tray or title bar. */
+  minimal: Accessor<boolean>;
 }) {
   const accountDocHandle = useDocHandle<AccountDoc>(() => props.handle.url, {
     repo: props.repo,
@@ -362,6 +371,7 @@ function PatchworkFrameInner(props: {
         moduleSettingsUrl={() => accountDoc()?.moduleSettingsUrl}
         accountBarInPopover={!!props.documentAreaHost}
         onInterceptOpen={setPopoverView}
+        minimal={props.minimal}
       >
         <Show
           when={selectedDocUrl()}
@@ -399,6 +409,7 @@ function PatchworkFrameInner(props: {
                 isLeftCollapsed={sidebarState.isSidebarCollapsed}
                 initialRightWidth={initialRightWidth}
                 initialRightCollapsed={initialRightCollapsed}
+                minimal={props.minimal}
               />
             }
           >
@@ -415,6 +426,7 @@ function PatchworkFrameInner(props: {
                 isLeftCollapsed={sidebarState.isSidebarCollapsed}
                 initialRightWidth={initialRightWidth}
                 initialRightCollapsed={initialRightCollapsed}
+                minimal={props.minimal}
               />
             )}
           </Show>
@@ -525,11 +537,20 @@ export function FrameLayout(props: {
   accountBarInPopover?: boolean;
   /** `accountBarInPopover` only: called with an account-bar tool to open. */
   onInterceptOpen?: (view: SelectedView) => void;
+  /**
+   * Only the main column: the left sidebar, its toggle and the tray aren't
+   * mounted (so nothing in them runs: the call's panel isn't offering to
+   * join). The background components still are.
+   */
+  minimal?: Accessor<boolean>;
   children: JSX.Element;
 }) {
   const isCollapsed = props.sidebarState.isSidebarCollapsed;
   const myName = () => props.contactName?.() ?? "";
-  const [accountMenu, setAccountMenu] = createSignal<{ x: number; y: number }>();
+  const [accountMenu, setAccountMenu] = createSignal<{
+    x: number;
+    y: number;
+  }>();
   const accountKey = () =>
     `account:${encodeURIComponent(myName())}/${parseAutomergeUrl(props.accountDocUrl).documentId}`;
 
@@ -638,158 +659,159 @@ export function FrameLayout(props: {
 
   return (
     <>
-      {/*
+      <Show when={!props.minimal?.()}>
+        {/*
         The left toggle is pinned to the frame's top-left corner (absolute,
         outside the collapsing sidebar) so it holds the same spot whether the
         sidebar is open or closed. The title, in the top bar, slides up against
         it as the sidebar closes rather than travelling the full sidebar width.
       */}
-      <button
-        type="button"
-        class="frame__sidebar-toggle frame__left-toggle"
-        title={isCollapsed() ? "Show sidebar" : "Hide sidebar"}
-        aria-label={isCollapsed() ? "Show sidebar" : "Hide sidebar"}
-        aria-pressed={!isCollapsed()}
-        onClick={() => props.sidebarState.setIsSidebarCollapsed((v) => !v)}
-      >
-        <PanelLeftIcon />
-      </button>
-
-      <Sidebar
-        side="left"
-        isCollapsed={isCollapsed}
-        width={props.sidebarState.leftSidebarWidth}
-        onMouseDown={props.sidebarResize.handleMouseDown}
-        onToggleClick={props.sidebarResize.handleToggleClick}
-      >
-        <div
-          class="threepane-sidebar"
-          classList={{ "threepane-sidebar--has-tray": hasTray() }}
-          ref={setSidebarContentEl}
+        <button
+          type="button"
+          class="frame__sidebar-toggle frame__left-toggle"
+          title={isCollapsed() ? "Show sidebar" : "Hide sidebar"}
+          aria-label={isCollapsed() ? "Show sidebar" : "Hide sidebar"}
+          aria-pressed={!isCollapsed()}
+          onClick={() => props.sidebarState.setIsSidebarCollapsed((v) => !v)}
         >
-          <SidebarWidgets
-            widgets={props.sidebarWidgets}
-            configHandle={props.configHandle}
-            rootFolderUrl={props.rootFolderUrl}
-            ready={props.widgetsReady}
-          />
-          {/*
+          <PanelLeftIcon />
+        </button>
+
+        <Sidebar
+          side="left"
+          isCollapsed={isCollapsed}
+          width={props.sidebarState.leftSidebarWidth}
+          onMouseDown={props.sidebarResize.handleMouseDown}
+          onToggleClick={props.sidebarResize.handleToggleClick}
+        >
+          <div
+            class="threepane-sidebar"
+            classList={{ "threepane-sidebar--has-tray": hasTray() }}
+            ref={setSidebarContentEl}
+          >
+            <SidebarWidgets
+              widgets={props.sidebarWidgets}
+              configHandle={props.configHandle}
+              rootFolderUrl={props.rootFolderUrl}
+              ready={props.widgetsReady}
+            />
+            {/*
             The account bar, pinned to the sidebar's bottom: you (your picture
             and your name), which opens the settings page, and Packages. Each
             button dispatches a `patchwork:open-document` event (bubbles +
             composed), which the footer intercepts into the popover when the
             document area is hosted, or lets bubble to the selected-doc provider otherwise.
           */}
-          <div class="threepane-sidebar__footer" ref={footerEl}>
-            <footer class="threepane-account-bar">
-              <button
-                type="button"
-                class="threepane-account-bar__me"
-                title="Settings"
-                aria-label="Settings"
-                aria-haspopup="menu"
-                onClick={(e) =>
-                  dispatchOpen(e.currentTarget, {
-                    url: props.accountDocUrl,
-                    toolId: "settings",
-                  })
-                }
-                onContextMenu={showAccountMenu}
-              >
-                <Show
-                  when={props.contactUrl()}
-                  fallback={<span class="threepane-account-bar__nobody" />}
+            <div class="threepane-sidebar__footer" ref={footerEl}>
+              <footer class="threepane-account-bar">
+                <button
+                  type="button"
+                  class="threepane-account-bar__me"
+                  title="Settings"
+                  aria-label="Settings"
+                  aria-haspopup="menu"
+                  onClick={(e) =>
+                    dispatchOpen(e.currentTarget, {
+                      url: props.accountDocUrl,
+                      toolId: "settings",
+                    })
+                  }
+                  onContextMenu={showAccountMenu}
                 >
-                  {(contactUrl) => (
-                    <patchwork-view
-                      doc-url={contactUrl()}
-                      tool-id="contact-avatar"
-                    />
+                  <Show
+                    when={props.contactUrl()}
+                    fallback={<span class="threepane-account-bar__nobody" />}
+                  >
+                    {(contactUrl) => (
+                      <patchwork-view
+                        doc-url={contactUrl()}
+                        tool-id="contact-avatar"
+                      />
+                    )}
+                  </Show>
+                  <Show when={myName()}>
+                    <span class="threepane-account-bar__name">{myName()}</span>
+                  </Show>
+                </button>
+                <Show when={accountMenu()}>
+                  {(position) => (
+                    <Portal>
+                      <div
+                        class="threepane-account-menu"
+                        role="menu"
+                        aria-label="Account actions"
+                        style={{
+                          left: `${position().x}px`,
+                          top: `${position().y}px`,
+                        }}
+                        onKeyDown={(event) => {
+                          const items = [
+                            ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                              '[role="menuitem"]'
+                            ),
+                          ];
+                          const index = items.indexOf(
+                            document.activeElement as HTMLButtonElement
+                          );
+                          const focus = (next: number) =>
+                            items[
+                              (next + items.length) % items.length
+                            ]?.focus();
+                          if (event.key === "ArrowDown") focus(index + 1);
+                          else if (event.key === "ArrowUp")
+                            focus(index < 0 ? items.length - 1 : index - 1);
+                          else return;
+                          event.preventDefault();
+                        }}
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          ref={(el) => queueMicrotask(() => el.focus())}
+                          onClick={() => {
+                            navigator.clipboard.writeText(accountKey());
+                            setAccountMenu(undefined);
+                          }}
+                        >
+                          Copy account key
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountMenu(undefined);
+                            signOut();
+                          }}
+                        >
+                          Sign out
+                        </button>
+                      </div>
+                    </Portal>
                   )}
                 </Show>
-                <Show when={myName()}>
-                  <span class="threepane-account-bar__name">{myName()}</span>
-                </Show>
-              </button>
-              <Show when={accountMenu()}>
-                {(position) => (
-                  <Portal>
-                    <div
-                      class="threepane-account-menu"
-                      role="menu"
-                      aria-label="Account actions"
-                      style={{
-                        left: `${position().x}px`,
-                        top: `${position().y}px`,
-                      }}
-                      onKeyDown={(event) => {
-                        const items = [
-                          ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                            '[role="menuitem"]'
-                          ),
-                        ];
-                        const index = items.indexOf(
-                          document.activeElement as HTMLButtonElement
-                        );
-                        const focus = (next: number) =>
-                          items[
-                            (next + items.length) % items.length
-                          ]?.focus();
-                        if (event.key === "ArrowDown") focus(index + 1);
-                        else if (event.key === "ArrowUp")
-                          focus(index < 0 ? items.length - 1 : index - 1);
-                        else return;
-                        event.preventDefault();
-                      }}
+
+                <Show when={props.moduleSettingsUrl()}>
+                  {(moduleSettingsUrl) => (
+                    <button
+                      type="button"
+                      class="threepane-account-bar__button"
+                      onClick={(e) =>
+                        dispatchOpen(e.currentTarget, {
+                          url: moduleSettingsUrl(),
+                          toolId: "packages",
+                        })
+                      }
                     >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        ref={(el) => queueMicrotask(() => el.focus())}
-                        onClick={() => {
-                          navigator.clipboard.writeText(accountKey());
-                          setAccountMenu(undefined);
-                        }}
-                      >
-                        Copy account key
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setAccountMenu(undefined);
-                          signOut();
-                        }}
-                      >
-                        Sign out
-                      </button>
-                    </div>
-                  </Portal>
-                )}
-              </Show>
-
-              <Show when={props.moduleSettingsUrl()}>
-                {(moduleSettingsUrl) => (
-                  <button
-                    type="button"
-                    class="threepane-account-bar__button"
-                    onClick={(e) =>
-                      dispatchOpen(e.currentTarget, {
-                        url: moduleSettingsUrl(),
-                        toolId: "packages",
-                      })
-                    }
-                  >
-                    Packages
-                  </button>
-                )}
-              </Show>
-            </footer>
+                      Packages
+                    </button>
+                  )}
+                </Show>
+              </footer>
+            </div>
           </div>
-        </div>
-      </Sidebar>
+        </Sidebar>
 
-      {/*
+        {/*
         The system tray, docked to the frame's bottom-left. Rendered here —
         outside the collapsing <Sidebar> — as trusted host chrome, one stable
         instance. When the sidebar is open the dock spans its width and sits in
@@ -799,19 +821,18 @@ export function FrameLayout(props: {
         tools keep running. On open it fades back in only after the sidebar's
         expand animation finishes, so it never flashes over the growing sidebar.
       */}
-      <Show when={hasTray()}>
-        <div
-          class="frame__tray-dock"
-          classList={{ "frame__tray-dock--collapsed": isCollapsed() }}
-          style={{ width: `${props.sidebarState.leftSidebarWidth()}px` }}
-        >
-          <Tray slots={tray} addable={trayAddable} />
-        </div>
+        <Show when={hasTray()}>
+          <div
+            class="frame__tray-dock"
+            classList={{ "frame__tray-dock--collapsed": isCollapsed() }}
+            style={{ width: `${props.sidebarState.leftSidebarWidth()}px` }}
+          >
+            <Tray slots={tray} addable={trayAddable} />
+          </div>
+        </Show>
       </Show>
 
-      <For each={background()}>
-        {(id) => <patchwork-view component={id} />}
-      </For>
+      <For each={background()}>{(id) => <patchwork-view component={id} />}</For>
 
       {props.children}
     </>
