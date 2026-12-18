@@ -42,11 +42,13 @@ import {
 import {
   NO_FACES,
   clear,
+  faceTakesPointer,
   keyed,
   moved,
   ringing,
   rowAround,
   sameSpot,
+  shapeOver,
   sized,
   unplaced,
   type FacesState,
@@ -451,7 +453,17 @@ function CallFaces({ docUrl, element, state, room }: Context) {
               width: spot.size,
               height: spot.size,
             }}
-            onPointerDown={(event) => drag(event, person, "move")}
+            onPointerDown={(event) => {
+              const at = editor.screenToPage({ x: event.clientX, y: event.clientY });
+              if (faceTakesPointer(editor.getCurrentToolId(), shapeOver(editor, at))) {
+                return drag(event, person, "move");
+              }
+              // The canvas's (the pen, the eraser, a shape drawn over the
+              // face): it bubbles on to tldraw's own handlers. The default's
+              // still stopped, so the face isn't focused, and Delete or an
+              // arrow goes to what's selected, not to the face
+              event.preventDefault();
+            }}
           >
             {createElement("patchwork-view", {
               component: "call-face",

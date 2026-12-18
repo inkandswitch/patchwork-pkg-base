@@ -3,6 +3,7 @@
 //
 // This knows nothing of the call package: what a spot is, and who's in the
 // call, arrive over the `patchwork:call-faces` subscription (CallFaces.tsx).
+import type { Editor, VecLike } from "@tldraw/tldraw";
 
 export type Spot = { x: number; y: number; size: number };
 export type Person = {
@@ -163,3 +164,23 @@ export function onScreen(
 
 export const sameSpot = (a?: Spot, b?: Spot) =>
   !!a && !!b && a.x === b.x && a.y === b.y && a.size === b.size;
+
+/**
+ * Whether a press on a live face is the face's own (a drag): only with the
+ * select tool, and only where nothing's drawn over it. Faces are under the
+ * shapes, but shapes don't take pointer events, so the face is what's
+ * pressed even where a shape is over it: anything else (the pen drawing on
+ * it, the eraser, a shape drawn over it being picked) is the canvas's.
+ */
+export const faceTakesPointer = (toolId: string, shapeHit: boolean) =>
+  toolId === "select" && !shapeHit;
+
+/**
+ * Whether a shape's over page point `at`, as the select tool would pick it: a
+ * filled shape anywhere in it, a stroke near it, a hollow shape only on its
+ * edge (a frame drawn round a face doesn't cover it). Hidden shapes (a doodle
+ * whose face is lost) aren't.
+ */
+export const shapeOver = (editor: Editor, at: VecLike) =>
+  !!editor.getShapeAtPoint(at, { hitInside: false, margin: 0 });
+
