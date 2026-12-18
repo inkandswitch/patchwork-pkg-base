@@ -14,6 +14,7 @@ import {
 import "./styles.css";
 import { deactivateModule, type ToolElement, type ToolHandle } from "./registry.ts";
 import {
+  isAutomergeUrl,
   isInstallableUrl,
   moduleKey,
   ORIGIN_HINT,
@@ -162,6 +163,15 @@ export function Packages(props: {
     setInstallUrl(pasted);
   };
 
+  // Enter on an automerge: URL typed into the filter opens the install modal too.
+  const onSearchKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    const typed = search().trim();
+    if (!isAutomergeUrl(typed)) return;
+    event.preventDefault();
+    setInstallUrl(typed);
+  };
+
   // --- render ----------------------------------------------------------------
   return (
     <PackagesProvider value={actions}>
@@ -175,7 +185,28 @@ export function Packages(props: {
               value={search()}
               onInput={(e) => setSearch(e.currentTarget.value)}
               onPaste={onSearchPaste}
+              onKeyDown={onSearchKeyDown}
             />
+            <button
+              class="pw-pkg-packages__install"
+              type="button"
+              title="Install a package"
+              aria-label="Install a package"
+              onClick={() => setInstallUrl("")}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M8 3v10M3 8h10" />
+              </svg>
+            </button>
             <div class="pw-pkg-packages__stats">
               <span>
                 <strong>{stats().plugins}</strong>

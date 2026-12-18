@@ -159,7 +159,24 @@
 .pw-pkg-packages__search::placeholder {
   color: var(--pw-packages-faint);
 }
+.pw-pkg-packages__install {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--pw-ctl-h);
+  height: var(--pw-ctl-h);
+  padding: 0;
+  border: var(--studio-border-width, 1px) var(--studio-border-style, solid) var(--pw-packages-border-strong);
+  border-radius: var(--studio-radius-md, 8px);
+  background: var(--pw-packages-fill);
+  color: var(--pw-packages-muted);
+  cursor: pointer;
+}
+.pw-pkg-packages__install:hover {
+  color: var(--pw-packages-line);
+}
 .pw-pkg-packages__search:focus,
+.pw-pkg-packages__install:focus-visible,
 .pw-pkg-packages__origin-chip:focus-visible,
 .pw-pkg-packages__tab:focus-visible {
   outline: var(--studio-focus-ring, 2px solid var(--pw-packages-focus));
