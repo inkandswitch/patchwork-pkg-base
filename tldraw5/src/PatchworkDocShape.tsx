@@ -25,7 +25,7 @@ import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
 import { useDocument, useRepo } from "@automerge/automerge-repo-react-hooks";
 import { automergeUrlToServiceWorkerUrl } from "@inkandswitch/patchwork-filesystem";
 import { ToolPicker, type ViewChoice } from "./ToolPicker.tsx";
-import { usePackageChoices } from "./tool-packages.ts";
+import { readPackageTools, usePackageChoices } from "./tool-packages.ts";
 
 // A tldraw shape that embeds another Patchwork document, rendered via the
 // host-provided `<patchwork-view>` custom element. The document reference and
@@ -416,6 +416,7 @@ function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
             packages={packages}
             value={{ toolId, packageUrl }}
             onChange={handleToolChange}
+            readPackage={(url) => readPackageTools(url, docType)}
           />
         </div>
 

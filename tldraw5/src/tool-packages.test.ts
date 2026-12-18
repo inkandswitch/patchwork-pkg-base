@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PackageEntry, PluginView } from "@inkandswitch/patchwork-filesystem";
-import { packageChoices } from "./tool-packages.ts";
+import { packageChoices, packageKey, toolsFor } from "./tool-packages.ts";
 
 const entry = (key: string, packageJson?: Record<string, unknown>) =>
   ({ key, version: "v", importUrl: key, packageJson, plugins: [], addedBy: [], addedAt: 0 }) as PackageEntry;
@@ -38,5 +38,33 @@ describe("packageChoices", () => {
       { key: "automerge:exp", name: "experiments", version: undefined, tools: [{ id: "markdown", name: "Fancy Text" }] },
       { key: "https://bare.test/", name: "https://bare.test/", version: undefined, tools: [{ id: "bare", name: "bare" }] },
     ]);
+  });
+});
+
+describe("toolsFor", () => {
+  it("is a package's own plugins' tools that open the type, as its manifest lists them", () => {
+    expect(
+      toolsFor(
+        [
+          { type: "patchwork:datatype", id: "markdown", name: "Markdown" },
+          { type: "patchwork:tool", id: "md", name: "Editor", supportedDatatypes: ["markdown"] },
+          { type: "patchwork:tool", id: "md", name: "Duplicate", supportedDatatypes: ["markdown"] },
+          { type: "patchwork:tool", id: "any", supportedDatatypes: "*" },
+          { type: "patchwork:tool", id: "bar", supportedDatatypes: "*", forTitleBar: true },
+          { type: "patchwork:tool", id: "clock", name: "Clock", supportedDatatypes: ["clock"] },
+        ],
+        "Markdown",
+      ),
+    ).toEqual([
+      { id: "any", name: "any" },
+      { id: "md", name: "Editor" },
+    ]);
+  });
+});
+
+describe("packageKey", () => {
+  it("is an automerge url without its heads, or an http url as it is", () => {
+    expect(packageKey("automerge:abc#h1|h2")).toBe("automerge:abc");
+    expect(packageKey("https://x.test/pkg/#frag")).toBe("https://x.test/pkg/#frag");
   });
 });

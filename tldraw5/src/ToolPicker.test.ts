@@ -80,10 +80,14 @@ describe("chooseAtTop", () => {
     });
   });
 
-  it("takes an unknown package url as given, with its own tool", () => {
+  it("reads an unknown package url, to pick from its tools", () => {
     expect(chooseAtTop([], 0, "https://example.com/pkg/", packages)).toEqual({
-      kind: "pick",
-      choice: { toolId: "", packageUrl: "https://example.com/pkg/" },
+      kind: "read",
+      url: "https://example.com/pkg/",
+    });
+    expect(chooseAtTop([], 0, "automerge:elsewhere#abc", packages)).toEqual({
+      kind: "read",
+      url: "automerge:elsewhere#abc",
     });
   });
 });
@@ -98,7 +102,8 @@ describe("chooseInPackage", () => {
       kind: "pick",
       choice: { toolId: "other", packageUrl: BASE },
     });
-    expect(chooseInPackage([], 0, "", BASE)).toBe(null);
+    // nothing to pick and nothing typed: the package's own tool for the doc
+    expect(chooseInPackage([], 0, "", BASE)).toEqual({ kind: "pick", choice: { toolId: "", packageUrl: BASE } });
   });
 });
 

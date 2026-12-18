@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { PackageChoice } from "./tool-packages.ts";
+import { packageKey, type PackageChoice } from "./tool-packages.ts";
 
 // The view picker in a patchwork-doc shape's titlebar. One search box over
 // the tools that open the doc (by id, whichever package wins it) and the
@@ -18,6 +18,7 @@ export type Row = { kind: "tool"; tool: ToolChoice } | { kind: "package"; pkg: P
 export type Action =
   | { kind: "pick"; choice: ViewChoice }
   | { kind: "open"; pkg: PackageChoice; url: string }
+  | { kind: "read"; url: string }
   | null;
 
 const has = (text: string, q: string) => text.toLowerCase().includes(q);
@@ -39,7 +40,7 @@ export const isPackageUrl = (text: string) => /^(automerge:|https?:\/\/)/.test(t
 /** The package `url` names, at whatever heads it pins. */
 export function findPackage(packages: PackageChoice[], url: string): PackageChoice | undefined {
   if (!url) return undefined;
-  const key = url.startsWith("automerge:") ? url.split("#")[0] : url;
+  const key = packageKey(url);
   return packages.find((p) => p.key === key);
 }
 
@@ -57,8 +58,8 @@ const pick = (toolId: string, packageUrl: string): Action => ({
 
 /**
  * What Enter does at the top: the highlighted row, or else what was typed: a
- * package url opens that package if the database has it, and otherwise is
- * taken as given (with its own tool for the doc); anything else is a tool id.
+ * package url opens that package, from the database if it has it and
+ * otherwise read from the url; anything else is a tool id.
  */
 export function chooseAtTop(
   rows: Row[],
@@ -72,15 +73,16 @@ export function chooseAtTop(
   if (!q) return null;
   if (!isPackageUrl(q)) return pick(q, "");
   const pkg = findPackage(packages, q);
-  return pkg ? { kind: "open", pkg, url: q } : pick("", q);
+  return pkg ? { kind: "open", pkg, url: q } : { kind: "read", url: q };
 }
 
-/** What Enter does inside a package: the highlighted tool, or a typed tool id. */
+/**
+ * What Enter does inside a package: the highlighted tool, or a typed tool id,
+ * or with neither, the package's own tool for the doc (no tool id).
+ */
 export function chooseInPackage(tools: ToolChoice[], highlighted: number, query: string, url: string): Action {
   const tool = tools[highlighted];
-  if (tool) return pick(tool.id, url);
-  const q = query.trim();
-  return q ? pick(q, url) : null;
+  return pick(tool?.id ?? query.trim(), url);
 }
 
 /** The button's text, and whether it names something the picker knows. */
@@ -128,6 +130,8 @@ const rowStyle = (highlighted: boolean, current: boolean): CSSProperties => ({
   whiteSpace: "nowrap",
 });
 
+type Inside = { pkg: PackageChoice; url: string; status?: "loading" | string };
+
 const muted: CSSProperties = { color: "var(--color-text-3, #9ca3af)" };
 
 const hint: CSSProperties = { ...muted, padding: "5px 10px", fontSize: "12px", whiteSpace: "nowrap" };
@@ -146,18 +150,22 @@ export function ToolPicker({
   packages,
   value,
   onChange,
+  readPackage,
 }: {
   tools: ToolChoice[];
   packages: PackageChoice[];
   value: ViewChoice;
   onChange: (choice: ViewChoice) => void;
+  /** The tools for this doc in a package the database doesn't have. */
+  readPackage?: (url: string) => Promise<PackageChoice>;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   // The package whose tools are showing, and the url to take them from (its
-  // key, or a pasted url pinning heads).
-  const [inside, setInside] = useState<{ pkg: PackageChoice; url: string } | null>(null);
+  // key, or a pasted url pinning heads), and while a pasted one is being read,
+  // that, or why it couldn't be.
+  const [inside, setInside] = useState<Inside | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -185,17 +193,30 @@ export function ToolPicker({
     listRef.current?.querySelector("[data-highlight]")?.scrollIntoView({ block: "nearest" });
   }, [highlighted, inside]);
 
-  const enter = (next: { pkg: PackageChoice; url: string } | null) => {
+  const enter = (next: Inside | null) => {
     setInside(next);
     setQuery("");
     setHighlighted(0);
   };
 
+  const read = (url: string) => {
+    const pkg = { key: packageKey(url), name: url, tools: [] };
+    enter({ pkg, url, status: "loading" });
+    readPackage!(url).then(
+      (pkg) => setInside((now) => (now?.url === url ? { pkg, url } : now)),
+      (err: unknown) =>
+        setInside((now) =>
+          now?.url === url ? { pkg, url, status: err instanceof Error ? err.message : String(err) } : now,
+        ),
+    );
+  };
+
   const act = (action: Action) => {
     if (!action) return;
     if (action.kind === "open") return enter({ pkg: action.pkg, url: action.url });
+    if (action.kind === "read" && readPackage) return read(action.url);
     setOpen(false);
-    onChange(action.choice);
+    onChange(action.kind === "read" ? { toolId: "", packageUrl: action.url } : action.choice);
   };
 
   // A row is picked on pointerdown, before tldraw can take the pointer; the
@@ -385,14 +406,21 @@ export function ToolPicker({
                     </button>
                   </Fragment>
                 ))}
+            {inside?.status === "loading" ? (
+              <div style={hint}>Reading the package…</div>
+            ) : inside?.status ? (
+              <div style={{ ...hint, whiteSpace: "normal" }}>Couldn't read it: {inside.status}</div>
+            ) : null}
             {!count && query.trim() && (
               <div style={hint}>
-                Enter to use{" "}
-                {!inside && isPackageUrl(query.trim()) ? "the package " : ""}
+                Enter to {!inside && isPackageUrl(query.trim()) ? "open the package " : "use "}
                 <code>{query.trim()}</code>
               </div>
             )}
-            {!count && !query.trim() && <div style={hint}>Nothing here opens this doc</div>}
+            {!count && !query.trim() && inside && inside.status !== "loading" && (
+              <div style={hint}>Enter to use its own tool for this doc</div>
+            )}
+            {!count && !query.trim() && !inside && <div style={hint}>Nothing here opens this doc</div>}
           </div>
         </div>
       )}
