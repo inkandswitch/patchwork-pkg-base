@@ -3,7 +3,7 @@ import { Editor, createShapeId, createTLStore, defaultShapeUtils, type TLShapeId
 import { CANONICAL } from "./canonical.test-fixture";
 import { anchorOf, DOODLE_VERSION, type Anchor, type Pt } from "./anchor";
 import { livePoints, liveSpots, setLive } from "./live";
-import { FaceDoodleShapeUtil, doodlePoints, type FaceDoodleShape } from "./FaceDoodleShape";
+import { FaceDoodleShapeUtil, doodlePoints, shapeVisibility, type FaceDoodleShape } from "./FaceDoodleShape";
 import { CallStillShapeUtil } from "./CallStillShape";
 
 const M = CANONICAL;
@@ -18,6 +18,7 @@ beforeEach(() => {
     bindingUtils: [],
     tools: [],
     getContainer: () => document.body,
+    getShapeVisibility: shapeVisibility,
   });
   setLive({}, {});
 });
@@ -104,6 +105,38 @@ describe("face-doodle", () => {
 
     editor.updateShape({ id: parent, type: "call-still", props: { size: 200 } });
     expect(editor.getShapePageBounds(id)!.width).toBeCloseTo(before.width * 2, 6);
+  });
+});
+
+// (5.2.5 honours a hidden shape in drawing, in getShapeAtPoint and
+// getShapesAtPoint, and in the rendering shapes a brush in the viewport
+// tests; not in selectAll)
+describe("a doodle with no points is hidden", () => {
+  const origin = { x: 0, y: 0 };
+  test("its face lost, it can't be found at the origin, or drawn", () => {
+    const id = doodle({ face: "s" });
+    setLive({ s: null }, { s: { x: 0, y: 0, size: 100 } });
+    expect(editor.isShapeHidden(id)).toBe(true);
+    expect(editor.getShapeAtPoint(origin, { hitInside: true, margin: 10 })).toBeUndefined();
+    expect(editor.getShapesAtPoint(origin, { hitInside: true, margin: 10 })).toEqual([]);
+    expect(editor.getCurrentPageRenderingShapesSorted().map((shape) => shape.id)).not.toContain(id);
+  });
+
+  test("its face found again, it's shown again", () => {
+    const id = doodle({ face: "s" });
+    setLive({ s: null }, { s: { x: 0, y: 0, size: 100 } });
+    expect(editor.isShapeHidden(id)).toBe(true);
+    setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } });
+    expect(editor.isShapeHidden(id)).toBe(false);
+    expect(editor.getCurrentPageRenderingShapesSorted().map((shape) => shape.id)).toContain(id);
+  });
+
+  test("on a still with no points, it's hidden; other shapes aren't", () => {
+    const parent = still();
+    editor.updateShape({ id: parent, type: "call-still", props: { points: null } });
+    const id = doodle({ face: "" }, parent);
+    expect(editor.isShapeHidden(id)).toBe(true);
+    expect(editor.isShapeHidden(parent)).toBe(false);
   });
 });
 
