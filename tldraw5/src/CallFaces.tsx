@@ -484,8 +484,8 @@ function useFacePoints({
   const editor = useEditor();
   const repo = useRepo();
   // (held, so the subscription's onLeft needn't change with them)
-  const keep = useRef((left: Left) => keepFace(editor, repo, left));
-  keep.current = (left: Left) => keepFace(editor, repo, left);
+  const keep = useRef((left: Left, onKept: () => void) => keepFace(editor, repo, left, { onKept }));
+  keep.current = (left: Left, onKept: () => void) => keepFace(editor, repo, left, { onKept });
 
   // (a string, so it only changes when the sessions do)
   const wantedKey = useValue(
@@ -537,12 +537,15 @@ function useFacePoints({
       url: docUrl,
       wanted: wantedNow.current,
       onPoints: (points) => setLive(points, spotsNow.current),
-      // The still takes their spot: back later, they're placed afresh beside it
+      // The still takes their spot as soon as it's there (before its picture
+      // is made, so a quick return's spot isn't taken off after it's back):
+      // back later, they're placed afresh beside it
       onLeft: (left) => {
-        keep.current(left).then(
-          () => sendSpots(element, docUrl, { [left.key]: null }),
-          (error) => console.warn("[tldraw5] couldn't keep the face of someone who left", error),
-        );
+        keep
+          .current(left, () => sendSpots(element, docUrl, { [left.key]: null }))
+          .catch((error) =>
+            console.warn("[tldraw5] couldn't keep the face of someone who left", error),
+          );
       },
     };
     selector.current = held;

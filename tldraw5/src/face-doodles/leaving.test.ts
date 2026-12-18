@@ -122,7 +122,7 @@ describe("keepFace", () => {
     const faded = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
     const fade = vi.fn(async (_source: Blob) => faded);
     const picture = new Blob([new Uint8Array([9])], { type: "image/png" });
-    await keepFace(editor, repo, left({ picture }), fade);
+    await keepFace(editor, repo, left({ picture }), { fade });
 
     expect(fade).toHaveBeenCalledWith(picture);
     expect(repo.create2).toHaveBeenCalledTimes(1);
@@ -143,7 +143,7 @@ describe("keepFace", () => {
     const avatar = new Blob([new Uint8Array([7])], { type: "image/png" });
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(avatar));
     const fade = vi.fn(async (_source: Blob) => new Blob([new Uint8Array([1])], { type: "image/png" }));
-    await keepFace(editor, fakeRepo(), left({ avatar: "automerge:face" }), fade);
+    await keepFace(editor, fakeRepo(), left({ avatar: "automerge:face" }), { fade });
     expect(String(fetch.mock.calls[0][0])).toContain(encodeURIComponent("automerge:face"));
     expect(fade).toHaveBeenCalledTimes(1);
     expect((editor.getShape(stillId("s")) as CallStillShape).props.assetId).not.toBeNull();
@@ -156,10 +156,51 @@ describe("keepFace", () => {
     const fade = vi.fn(async () => {
       throw new Error("tainted");
     });
-    await keepFace(editor, repo, left({ avatar: "https://elsewhere.example/a.png" }), fade);
+    await keepFace(editor, repo, left({ avatar: "https://elsewhere.example/a.png" }), { fade });
     const still = editor.getShape(stillId("s")) as CallStillShape;
     expect(still.props.assetId).toBeNull();
     expect(repo.create2).not.toHaveBeenCalled();
+  });
+});
+
+describe("keepFace, while the picture's made", () => {
+  const picture = new Blob([new Uint8Array([9])], { type: "image/png" });
+
+  test("the still is kept (onKept) before the picture's done", () => {
+    const repo = fakeRepo();
+    const onKept = vi.fn(() => {
+      expect(editor.getShape(stillId("s"))).toBeDefined();
+    });
+    // a picture that never comes
+    const fade = vi.fn(() => new Promise<Blob>(() => {}));
+    void keepFace(editor, repo, left({ picture }), { fade, onKept });
+    expect(onKept).toHaveBeenCalledTimes(1);
+    expect(repo.create2).not.toHaveBeenCalled();
+  });
+
+  test("a still taken back while its picture's made saves no file", async () => {
+    const repo = fakeRepo();
+    const fade = vi.fn(async () => {
+      editor.deleteShape(stillId("s"));
+      return new Blob([new Uint8Array([1])], { type: "image/png" });
+    });
+    await keepFace(editor, repo, left({ picture }), { fade });
+    expect(repo.create2).not.toHaveBeenCalled();
+    expect(editor.getAssets()).toHaveLength(0);
+  });
+
+  test("a second keeping doesn't put back a still that's been moved or sized", async () => {
+    const repo = fakeRepo();
+    await keepFace(editor, repo, left());
+    editor.updateShape({ id: stillId("s"), type: "call-still", x: 300, y: 400, props: { size: 250 } });
+    await keepFace(editor, repo, left({ points: null, name: "Ada L" }));
+    const still = editor.getShape(stillId("s")) as CallStillShape;
+    expect(still.x).toBe(300);
+    expect(still.y).toBe(400);
+    expect(still.props.size).toBe(250);
+    expect(still.props.name).toBe("Ada L");
+    // (no points this time: the first's are kept)
+    expect(still.props.points).toEqual(M.map((p) => [p.x, p.y]));
   });
 });
 

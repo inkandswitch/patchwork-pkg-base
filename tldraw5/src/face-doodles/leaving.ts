@@ -70,53 +70,69 @@ async function stillImage(left: Left, fade: (picture: Blob) => Promise<Blob>) {
 /**
  * Keeps the face of someone who left as a still at their spot, with the
  * doodles drawn on their face moved onto it, then gives it their picture.
+ * `onKept` hears as soon as the still's there, before the picture's made.
  * `fade` turns a picture into the still's png (it's only swapped out by tests).
  */
 export async function keepFace(
   editor: Editor,
   repo: Pick<Repo, "create2">,
   left: Left,
-  fade: (picture: Blob) => Promise<Blob> = paleBlob,
+  {
+    fade = paleBlob,
+    onKept,
+  }: { fade?: (picture: Blob) => Promise<Blob>; onKept?: () => void } = {},
 ): Promise<void> {
   const id = stillIdOf(left.session);
-  const at = { id, type: CALL_STILL_SHAPE_TYPE, x: left.spot.x, y: left.spot.y } as const;
-  const props = {
-    size: left.spot.size,
+  const about = {
     name: left.name,
     colour: left.colour,
     contact: left.contact ?? "",
     leave: left.session,
     leftAt: left.leftAt,
-    points: left.points ? left.points.map((p) => [p.x, p.y]) : null,
   };
+  const points = left.points ? left.points.map((p) => [p.x, p.y]) : null;
   // The still and its doodles first, so they're kept even while the picture's
-  // being made (and a second keeping doesn't lose the first's picture)
+  // being made
   editor.run(
     () => {
-      if (editor.getShape(id)) editor.updateShape<CallStillShape>({ ...at, props });
-      else {
+      if (editor.getShape(id)) {
+        // (kept again: what it says of them, but not where it's been moved
+        // to, or what it's been sized to, or a picture or points it has)
+        editor.updateShape<CallStillShape>({
+          id,
+          type: CALL_STILL_SHAPE_TYPE,
+          props: points ? { ...about, points } : about,
+        });
+      } else {
         editor.createShape<CallStillShape>({
-          ...at,
+          id,
+          type: CALL_STILL_SHAPE_TYPE,
           parentId: editor.getCurrentPageId(),
-          props: { ...props, assetId: null },
+          x: left.spot.x,
+          y: left.spot.y,
+          props: { ...about, size: left.spot.size, points, assetId: null },
         });
       }
       moveDoodles(editor, doodlesOf(editor, left.session), id, "");
     },
     { history: "ignore", ignoreShapeLock: true },
   );
+  onKept?.();
 
   const image = await stillImage(left, fade);
   if (!image) return;
+  const content = new Uint8Array(await image.arrayBuffer());
+  // (taken back, or deleted, while the picture was made: no file for nothing)
+  if (!editor.getShape(id)) return;
   const name = `${left.name || "Someone"} left ${new Date(left.leftAt).toLocaleString()}.png`;
   // `create2`, as in tool.tsx's asset handler, so the file syncs
   const file = await repo.create2<UnixFileEntry>({
-    content: new Uint8Array(await image.arrayBuffer()),
+    content,
     extension: "png",
     mimeType: "image/png",
     name,
   } as UnixFileEntry);
-  // (taken back, or deleted, while the picture was made)
+  // (or while the file was made)
   if (!editor.getShape(id)) return;
   const assetId = AssetRecordType.createId("call-still:" + left.session);
   editor.run(
