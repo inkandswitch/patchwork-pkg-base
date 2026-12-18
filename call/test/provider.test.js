@@ -376,6 +376,21 @@ describe("the points of faces, and who left", () => {
     unsubscribe();
   });
 
+  test("the doodles tldraw says are held while subscribed, and seen as they change in place", async () => {
+    const { doodlesOf } = await import("../src/engine/doodles.js");
+    const doodle = { version: 1, anchors: [[0, 0.2, 0.3]], color: "red", width: 0.1 };
+    const selector = { doodles: { a: [doodle] } };
+    const { unsubscribe } = subscription(generateAutomergeUrl(), selector);
+    await settle();
+    expect(doodlesOf("a")).toEqual([doodle]);
+    selector.doodles.b = [{ ...doodle, color: "blue" }];
+    expect(doodlesOf("b")).toHaveLength(1);
+    unsubscribe();
+    await settle();
+    expect(doodlesOf("a")).toEqual([]);
+    expect(doodlesOf("b")).toEqual([]);
+  });
+
   test("it's ignored without functions to call", async () => {
     subscription(generateAutomergeUrl(), { onLeft: undefined });
     await settle();
