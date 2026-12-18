@@ -16,6 +16,7 @@ import type { Person, Spot } from "../call-faces.ts";
 import { CALL_STILL_SHAPE_TYPE, type CallStillShape } from "./CallStillShape.tsx";
 import { FACE_DOODLE_SHAPE_TYPE, type FaceDoodleShape } from "./FaceDoodleShape.tsx";
 import { STILL_PX, paleSquare } from "./pale.ts";
+import { forgetPoints, lastPoints } from "./live.ts";
 
 /** What the call says of someone who left (its protocol.js, `onLeft`). */
 export type Left = {
@@ -90,7 +91,11 @@ export async function keepFace(
     leave: left.session,
     leftAt: left.leftAt,
   };
-  const points = left.points ? left.points.map((p) => [p.x, p.y]) : null;
+  // (no face found in the picture, as they'd turned away: the last points
+  // their face was seen with, in the same square, or its doodles never draw)
+  const found = left.points ?? lastPoints(left.session);
+  forgetPoints(left.session);
+  const points = found ? found.map((p) => [p.x, p.y]) : null;
   // The still and its doodles first, so they're kept even while the picture's
   // being made
   editor.run(

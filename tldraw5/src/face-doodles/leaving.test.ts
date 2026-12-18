@@ -163,6 +163,31 @@ describe("keepFace", () => {
   });
 });
 
+describe("keepFace, with no face found in the picture", () => {
+  test("the still has the last points the face was seen with", async () => {
+    const seen = M.map((p) => ({ x: p.x + 0.01, y: p.y, z: 0 }));
+    setLive({ s: seen }, { s: { x: 10, y: 20, size: 100 } });
+    // (turned away just as they left: lost from the live points, and the picture)
+    setLive({ s: null }, { s: { x: 10, y: 20, size: 100 } });
+    await keepFace(editor, fakeRepo(), left({ points: null }));
+    const still = editor.getShape(stillId("s")) as CallStillShape;
+    expect(still.props.points).toEqual(seen.map((p) => [p.x, p.y]));
+  });
+
+  test("the picture's own points come first", async () => {
+    setLive({ s: M.map((p) => ({ x: p.x + 0.01, y: p.y, z: 0 })) }, {});
+    await keepFace(editor, fakeRepo(), left());
+    const still = editor.getShape(stillId("s")) as CallStillShape;
+    expect(still.props.points).toEqual(M.map((p) => [p.x, p.y]));
+  });
+
+  test("never seen, it has none", async () => {
+    await keepFace(editor, fakeRepo(), left({ session: "never", points: null }));
+    const still = editor.getShape(stillId("never")) as CallStillShape;
+    expect(still.props.points).toBeNull();
+  });
+});
+
 describe("keepFace, while the picture's made", () => {
   const picture = new Blob([new Uint8Array([9])], { type: "image/png" });
 
