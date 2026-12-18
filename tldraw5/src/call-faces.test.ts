@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
+  KEY_JUMP_PX,
+  KEY_STEP_PX,
   clear,
+  keyed,
   ringing,
   MAX_SIZE,
   MIN_SIZE,
@@ -107,5 +110,25 @@ describe("clear", () => {
     expect(at.size).toBe(100);
     expect(at.x).toBeGreaterThanOrEqual(270);
     expect(taken.some((other) => at.x < other.x + other.size && other.x < at.x + 100)).toBe(false);
+  });
+});
+
+describe("keyed", () => {
+  const spot = { x: 100, y: 100, size: 100 };
+  test("arrows move it a step on screen, shift a jump", () => {
+    expect(keyed(spot, "ArrowRight")).toEqual({ x: 100 + KEY_STEP_PX, y: 100, size: 100 });
+    expect(keyed(spot, "ArrowUp", { shift: true })).toEqual({ x: 100, y: 100 - KEY_JUMP_PX, size: 100 });
+    // zoomed in two times, a step on screen is half as far on the page
+    expect(keyed(spot, "ArrowLeft", { zoom: 2 })).toEqual({ x: 100 - KEY_STEP_PX / 2, y: 100, size: 100 });
+  });
+  test("plus and minus size it, from its top left", () => {
+    expect(keyed(spot, "+")).toEqual({ x: 100, y: 100, size: 100 + KEY_STEP_PX });
+    expect(keyed(spot, "-")).toEqual({ x: 100, y: 100, size: 100 - KEY_STEP_PX });
+    expect(keyed({ ...spot, size: MIN_SIZE }, "-")).toMatchObject({ size: MIN_SIZE });
+  });
+  test("Delete takes it off; anything else isn't ours", () => {
+    expect(keyed(spot, "Delete")).toBe("off");
+    expect(keyed(spot, "Backspace")).toBe("off");
+    expect(keyed(spot, "a")).toBe(null);
   });
 });
