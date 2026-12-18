@@ -1,6 +1,6 @@
 import type { RecordsDiff, TLRecord } from "@tldraw/tldraw";
 import type { TLDrawDoc } from "../datatype.ts";
-import { isObject, forIn, isArray, mapValues } from "lodash";
+import { isObject, forIn, isArray, mapValues, omitBy } from "lodash";
 
 /** Prepares a value for storing in Automerge (deep recursively)
  *  For now, all it does is convert strings to RawStrings.
@@ -14,7 +14,9 @@ export function tldrawValueToAutomergeValue(value: any): any {
     return value.map(tldrawValueToAutomergeValue);
   }
   if (isObject(value)) {
-    return mapValues(value, tldrawValueToAutomergeValue);
+    // Automerge can't hold undefined: a key set to it (an optional prop that's
+    // unset) is left out.
+    return mapValues(omitBy(value, (v) => v === undefined), tldrawValueToAutomergeValue);
   }
   return value;
 }
@@ -63,6 +65,8 @@ function deepCompareAndUpdate(objectA: any, objectB: any) {
     }
   } else if (isObject(objectB)) {
     forIn(objectB, (value: any, key: any) => {
+      // undefined can't be stored: the loop below deletes the key instead.
+      if (value === undefined) return;
       if (objectA[key] === undefined) {
         // if key is not in objectA, add it
         objectA[key] = tldrawValueToAutomergeValue(value);

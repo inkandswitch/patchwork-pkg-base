@@ -24,6 +24,8 @@ import {
 import type { AutomergeUrl } from "@automerge/automerge-repo/slim";
 import { useDocument, useRepo } from "@automerge/automerge-repo-react-hooks";
 import { automergeUrlToServiceWorkerUrl } from "@inkandswitch/patchwork-filesystem";
+import { ToolPicker, type ViewChoice } from "./ToolPicker.tsx";
+import { usePackageChoices } from "./tool-packages.ts";
 
 // A tldraw shape that embeds another Patchwork document, rendered via the
 // host-provided `<patchwork-view>` custom element. The document reference and
@@ -41,6 +43,11 @@ declare module "@tldraw/tldraw" {
       docName: string;
       docType: string;
       toolId: string;
+      // The package to take the tool from (a `<patchwork-view package-url>`).
+      // Optional, and left out when unset, so shapes saved before it existed
+      // still validate and no migration is needed: records from other peers
+      // are put into the store as they come, unmigrated.
+      packageUrl?: string;
     };
   }
 }
@@ -63,6 +70,7 @@ export class PatchworkDocShapeUtil extends ShapeUtil<PatchworkDocShape> {
     docName: T.string,
     docType: T.string,
     toolId: T.string,
+    packageUrl: T.string.optional(),
   };
 
   getDefaultProps(): PatchworkDocShape["props"] {
@@ -151,10 +159,10 @@ function useIsImage(docUrl: string): boolean {
 // Fire the host event that opens the document full-screen in Patchwork. The
 // event contract lives in @inkandswitch/patchwork-elements; we dispatch it
 // directly to avoid taking a hard dependency on that (externalized) package.
-function openDocumentInHost(el: HTMLElement, url: string, toolId?: string) {
+function openDocumentInHost(el: HTMLElement, url: string, toolId?: string, packageUrl?: string) {
   el.dispatchEvent(
     new CustomEvent("patchwork:open-document", {
-      detail: { url, toolId: toolId || undefined },
+      detail: { url, toolId: toolId || undefined, packageUrl: packageUrl || undefined },
       composed: true,
       bubbles: true,
     }),
@@ -162,11 +170,12 @@ function openDocumentInHost(el: HTMLElement, url: string, toolId?: string) {
 }
 
 function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
-  const { docUrl, docName, docType, toolId } = shape.props;
+  const { docUrl, docName, docType, toolId, packageUrl = "" } = shape.props;
   const editor = useEditor();
   const repo = useRepo();
   const isImage = useIsImage(docUrl);
   const tools = useSupportedTools(docType);
+  const packages = usePackageChoices(docType);
 
   const isSelectTool = useValue("is select tool", () => editor.getCurrentToolId() === "select", [
     editor,
@@ -179,13 +188,9 @@ function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
   const isFocused = isEditingShape;
 
   const [isEditingName, setIsEditingName] = useState(false);
-  const [toolMenuOpen, setToolMenuOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const toolMenuRef = useRef<HTMLDivElement>(null);
-
-  const currentTool = tools.find((t) => t.id === toolId) ?? tools[0];
 
   useEffect(() => {
     if (isEditingName && nameInputRef.current) {
@@ -193,18 +198,6 @@ function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
       nameInputRef.current.select();
     }
   }, [isEditingName]);
-
-  // Close the tool menu on outside pointerdown.
-  useEffect(() => {
-    if (!toolMenuOpen) return;
-    const handler = (e: PointerEvent) => {
-      if (toolMenuRef.current && !toolMenuRef.current.contains(e.target as Node)) {
-        setToolMenuOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", handler, true);
-    return () => window.removeEventListener("pointerdown", handler, true);
-  }, [toolMenuOpen]);
 
   // While the embedded content is focused, stop tldraw from swallowing
   // keyboard / wheel / pointer events so the inner tool stays interactive.
@@ -238,13 +231,13 @@ function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
   }, [isFocused]);
 
   const handleToolChange = useCallback(
-    (newToolId: string) => {
+    ({ toolId, packageUrl }: ViewChoice) => {
       editor.updateShape({
         id: shape.id,
         type: PATCHWORK_DOC_SHAPE_TYPE,
-        props: { toolId: newToolId },
+        // An unset package url is left out of the record (undefined deletes it).
+        props: { toolId, packageUrl: packageUrl || undefined },
       });
-      setToolMenuOpen(false);
     },
     [editor, shape.id],
   );
@@ -252,8 +245,8 @@ function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
   const handleOpenDocument = useCallback(() => {
     const el = containerRef.current;
     if (!el || !docUrl) return;
-    openDocumentInHost(el, docUrl, toolId || undefined);
-  }, [docUrl, toolId]);
+    openDocumentInHost(el, docUrl, toolId || undefined, packageUrl || undefined);
+  }, [docUrl, toolId, packageUrl]);
 
   const handleRename = useCallback(
     async (newName: string) => {
@@ -418,98 +411,12 @@ function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
           </div>
 
           {/* Tool picker */}
-          {currentTool && (
-            <div ref={toolMenuRef} style={{ position: "relative", flexShrink: 0 }}>
-              <button
-                type="button"
-                title="Choose view"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (tools.length > 1) setToolMenuOpen((v) => !v);
-                }}
-                onPointerDown={(e) => e.stopPropagation()}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  maxWidth: "140px",
-                  padding: "2px 8px",
-                  border: "1px solid var(--color-divider, #e5e7eb)",
-                  borderRadius: "9999px",
-                  background: "var(--color-panel, #fff)",
-                  cursor: tools.length > 1 ? "pointer" : "default",
-                  fontSize: "11px",
-                  fontWeight: 500,
-                  color: "var(--color-text-1, #4b5563)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                <span
-                  style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                >
-                  {currentTool.name}
-                </span>
-                {tools.length > 1 && (
-                  <svg width="8" height="8" viewBox="0 0 8 8" style={{ opacity: 0.6 }}>
-                    <path
-                      d="M1 2.5 4 5.5 7 2.5"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      fill="none"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
-              </button>
-
-              {toolMenuOpen && tools.length > 1 && (
-                <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  style={{
-                    position: "absolute",
-                    top: "100%",
-                    right: 0,
-                    marginTop: "4px",
-                    background: "var(--color-panel, #fff)",
-                    border: "1px solid var(--color-divider, #e5e7eb)",
-                    borderRadius: "6px",
-                    boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
-                    padding: "4px",
-                    minWidth: "140px",
-                    zIndex: 10000,
-                  }}
-                >
-                  {tools.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        handleToolChange(t.id);
-                      }}
-                      style={{
-                        display: "block",
-                        width: "100%",
-                        padding: "5px 10px",
-                        border: "none",
-                        borderRadius: "4px",
-                        background: t.id === currentTool.id ? "var(--color-selected, #e8f0fe)" : "transparent",
-                        cursor: "pointer",
-                        fontSize: "12px",
-                        color: "var(--color-text, #374151)",
-                        textAlign: "left",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {t.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <ToolPicker
+            tools={tools}
+            packages={packages}
+            value={{ toolId, packageUrl }}
+            onChange={handleToolChange}
+          />
         </div>
 
         {/* Content */}
@@ -563,7 +470,8 @@ function PatchworkDocComponent({ shape }: { shape: PatchworkDocShape }) {
             <patchwork-view
               doc-url={docUrl}
               {...(toolId ? { "tool-id": toolId } : {})}
-              key={toolId || "default"}
+              {...(packageUrl ? { "package-url": packageUrl } : {})}
+              key={`${toolId || "default"} ${packageUrl}`}
               style={{ display: "block", width: "100%", height: "100%" }}
             />
           ) : (

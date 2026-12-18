@@ -38,6 +38,7 @@ import type { TLDrawDoc } from "./datatype.ts";
 import type { DocLink } from "@inkandswitch/patchwork-filesystem";
 import type { TldrawConfig } from "./script.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { announceSelectedEmbed } from "./selected-embed.ts";
 import type { UnixFileEntry } from "@inkandswitch/patchwork-filesystem";
 import { automergeUrlToServiceWorkerUrl } from "@inkandswitch/patchwork-filesystem";
 import { useSubscribe } from "@inkandswitch/patchwork-providers-react";
@@ -512,6 +513,11 @@ function TldrawInner(props: {
 
   usePatchworkDrop(props.element);
   useClearHistoryOnScopeSwap(handle);
+  // An embed selected on the canvas is what the sidebar follows.
+  useEffect(
+    () => (editor ? announceSelectedEmbed(editor, props.element) : undefined),
+    [editor, props.element]
+  );
   useDocumentScript(props.docUrl, editor, repo);
 
   const onChange = useCallback(() => {

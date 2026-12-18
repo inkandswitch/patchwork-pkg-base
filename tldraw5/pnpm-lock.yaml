@@ -15,11 +15,11 @@ importers:
         specifier: ^0.7.2
         version: 0.7.2(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@types/react@18.3.31)(react@18.3.1)(supports-color@7.2.0)
       '@inkandswitch/patchwork-filesystem':
-        specifier: ^0.2.9
-        version: 0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
+        specifier: ^0.2.24
+        version: 0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
       '@inkandswitch/patchwork-plugins':
         specifier: ^1.2.5
-        version: 1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)
       '@inkandswitch/patchwork-providers':
         specifier: ^0.5.5
         version: 0.5.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))
@@ -690,8 +690,8 @@ packages:
       solid-js:
         optional: true
 
-  '@inkandswitch/patchwork-filesystem@0.2.9':
-    resolution: {integrity: sha512-To2zBNQoAC4BT+PwpZrc0aKZhjLOTd0poJJs/wYEP1wX3r9xr97Og9CdLEvsqsVnEIUXEdZvizH0fbmY0VA14w==}
+  '@inkandswitch/patchwork-filesystem@0.2.24':
+    resolution: {integrity: sha512-95Ief551l+I96d9EmZNIXUwgWYPHLIvtfhIHUunzapYaNyayYgnUR71CivlnVYSUoO4c0G2QsNxpnUBRLrYkcw==}
     peerDependencies:
       '@automerge/automerge': '*'
       '@automerge/automerge-repo': '*'
@@ -3353,9 +3353,9 @@ snapshots:
       '@codemirror/language': 6.12.4
       '@codemirror/state': 6.7.5
       '@codemirror/view': 6.43.12
-      '@inkandswitch/patchwork-elements': 6.0.2(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(@inkandswitch/patchwork-plugins@1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0))(@inkandswitch/patchwork-providers@0.5.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0)))(@types/react@18.3.31)(react@18.3.1)(solid-js@1.9.15)(supports-color@7.2.0)
-      '@inkandswitch/patchwork-filesystem': 0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
-      '@inkandswitch/patchwork-plugins': 1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)
+      '@inkandswitch/patchwork-elements': 6.0.2(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(@inkandswitch/patchwork-plugins@1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0))(@inkandswitch/patchwork-providers@0.5.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0)))(@types/react@18.3.31)(react@18.3.1)(solid-js@1.9.15)(supports-color@7.2.0)
+      '@inkandswitch/patchwork-filesystem': 0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
+      '@inkandswitch/patchwork-plugins': 1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)
       '@inkandswitch/patchwork-providers': 0.5.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))
       '@keyhive/keyhive': 0.1.0-alpha.8
       '@types/debug': 4.1.13
@@ -3374,11 +3374,11 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@inkandswitch/patchwork-elements@6.0.2(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(@inkandswitch/patchwork-plugins@1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0))(@inkandswitch/patchwork-providers@0.5.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0)))(@types/react@18.3.31)(react@18.3.1)(solid-js@1.9.15)(supports-color@7.2.0)':
+  '@inkandswitch/patchwork-elements@6.0.2(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(@inkandswitch/patchwork-plugins@1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0))(@inkandswitch/patchwork-providers@0.5.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0)))(@types/react@18.3.31)(react@18.3.1)(solid-js@1.9.15)(supports-color@7.2.0)':
     dependencies:
       '@automerge/automerge-repo': 2.6.0-subduction.46(supports-color@7.2.0)
-      '@inkandswitch/patchwork-filesystem': 0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
-      '@inkandswitch/patchwork-plugins': 1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)
+      '@inkandswitch/patchwork-filesystem': 0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
+      '@inkandswitch/patchwork-plugins': 1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)
       '@inkandswitch/patchwork-providers': 0.5.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))
       debug: 4.4.3(supports-color@7.2.0)
     optionalDependencies:
@@ -3388,20 +3388,21 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)':
+  '@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)':
     dependencies:
       '@automerge/automerge': 3.4.0
       '@automerge/automerge-repo': 2.6.0-subduction.46(supports-color@7.2.0)
       debug: 4.4.3(supports-color@7.2.0)
+      eventemitter3: 5.0.4
       resolve.exports: 2.0.3
     transitivePeerDependencies:
       - supports-color
 
-  '@inkandswitch/patchwork-plugins@1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@inkandswitch/patchwork-plugins@1.2.5(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(@inkandswitch/patchwork-filesystem@0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@automerge/automerge': 3.4.0
       '@automerge/automerge-repo': 2.6.0-subduction.46(supports-color@7.2.0)
-      '@inkandswitch/patchwork-filesystem': 0.2.9(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
+      '@inkandswitch/patchwork-filesystem': 0.2.24(@automerge/automerge-repo@2.6.0-subduction.46(supports-color@7.2.0))(@automerge/automerge@3.4.0)(supports-color@7.2.0)
       '@types/debug': 4.1.13
       '@types/node': 20.19.43
       debug: 4.4.3(supports-color@7.2.0)
