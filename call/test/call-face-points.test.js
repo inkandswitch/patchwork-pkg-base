@@ -5,8 +5,11 @@ const [inCall] = createSignal({ id: "s" });
 vi.mock("../src/engine/call.js", () => ({
   call: {
     get: () => inCall(),
-    peers: () => [],
-    people: () => [{ id: "me", session: "sess" }],
+    peers: () => [{ id: "p1" }],
+    people: () => [
+      { id: "me", session: "sess" },
+      { id: "p1", session: "psess" },
+    ],
     me: () => ({ contact: "c" }),
     find: () => null,
   },
@@ -40,5 +43,31 @@ describe("call-face points", () => {
     expect(shownVideo("sess")).toBe(null);
     expect(raf).not.toHaveBeenCalled();
     cleanup();
+  });
+
+  // only your own face is shown as a mirror shows you (styles.css: [data-mine]
+  // without no-mirror); everyone else's video is as it comes, so their points
+  // mustn't be flipped
+  const mirroredOf = async (person, noMirror) => {
+    const element = document.createElement("div");
+    element.setAttribute("person", person);
+    element.setAttribute("points", "");
+    if (noMirror) element.setAttribute("no-mirror", "");
+    const cleanup = CallFace(element);
+    element.append(document.createElement("video"));
+    await tick();
+    const session = person === "me" ? "sess" : "psess";
+    const mirrored = shownVideo(session)?.mirrored;
+    cleanup();
+    return mirrored;
+  };
+
+  it("someone else's face is never mirrored", async () => {
+    expect(await mirroredOf("p1", false)).toBe(false);
+  });
+
+  it("your own face is mirrored unless it's asked not to be", async () => {
+    expect(await mirroredOf("me", false)).toBe(true);
+    expect(await mirroredOf("me", true)).toBe(false);
   });
 });
