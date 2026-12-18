@@ -312,23 +312,56 @@ describe("orphans", () => {
 
   test("orphans after 15 s, not before", () => {
     const doodles = [doodleOf("a", "gone"), doodleOf("b", "here"), doodleOf("c", "")];
-    const people = [person("here")];
     const missing = new Map<string, number>();
-    expect(orphans(doodles, people, missing, 0)).toEqual([]);
+    const seen = new Set<string>();
+    expect(orphans(doodles, [person("here"), person("gone")], missing, seen, -5000)).toEqual([]);
+    const people = [person("here")];
+    expect(orphans(doodles, people, missing, seen, 0)).toEqual([]);
     expect(missing.get("gone")).toBe(0);
-    expect(orphans(doodles, people, missing, 15_000)).toEqual([]);
-    expect(orphans(doodles, people, missing, 15_001)).toEqual(["shape:a"]);
+    expect(orphans(doodles, people, missing, seen, 15_000)).toEqual([]);
+    expect(orphans(doodles, people, missing, seen, 15_001)).toEqual(["shape:a"]);
   });
 
   test("a face back in the call is no orphan", () => {
     const doodles = [doodleOf("a", "s")];
     const missing = new Map<string, number>();
-    expect(orphans(doodles, [], missing, 0)).toEqual([]);
-    expect(orphans(doodles, [person("s")], missing, 10_000)).toEqual([]);
+    const seen = new Set(["s"]);
+    const others = [person("t")];
+    expect(orphans(doodles, others, missing, seen, 0)).toEqual([]);
+    expect(orphans(doodles, [...others, person("s")], missing, seen, 10_000)).toEqual([]);
     expect(missing.has("s")).toBe(false);
     // and gone again, the wait starts over
-    expect(orphans(doodles, [], missing, 20_000)).toEqual([]);
-    expect(orphans(doodles, [], missing, 30_000)).toEqual([]);
-    expect(orphans(doodles, [], missing, 35_001)).toEqual(["shape:a"]);
+    expect(orphans(doodles, others, missing, seen, 20_000)).toEqual([]);
+    expect(orphans(doodles, others, missing, seen, 30_000)).toEqual([]);
+    expect(orphans(doodles, others, missing, seen, 35_001)).toEqual(["shape:a"]);
+  });
+
+  test("a face never seen in this call is never an orphan (it's someone else's call's)", () => {
+    const doodles = [doodleOf("a", "theirs")];
+    const missing = new Map<string, number>();
+    const seen = new Set<string>();
+    for (const now of [0, 15_001, 60_000, 600_000]) {
+      expect(orphans(doodles, [person("me")], missing, seen, now)).toEqual([]);
+    }
+    expect(missing.has("theirs")).toBe(false);
+  });
+
+  test("alone in the call, nobody's an orphan: it's likelier you've lost them", () => {
+    const doodles = [doodleOf("a", "s")];
+    const missing = new Map<string, number>();
+    const seen = new Set(["s"]);
+    const me = { ...person("me"), me: true };
+    expect(orphans(doodles, [me], missing, seen, 0)).toEqual([]);
+    expect(orphans(doodles, [me], missing, seen, 60_000)).toEqual([]);
+    expect(missing.size).toBe(0);
+    // someone else heard, the wait starts then
+    expect(orphans(doodles, [me, person("t")], missing, seen, 70_000)).toEqual([]);
+    expect(orphans(doodles, [me, person("t")], missing, seen, 85_001)).toEqual(["shape:a"]);
+  });
+
+  test("whoever's in the call is seen, kept up in place", () => {
+    const seen = new Set<string>();
+    orphans([], [person("a"), person("b")], new Map(), seen, 0);
+    expect([...seen].sort()).toEqual(["a", "b"]);
   });
 });
