@@ -419,6 +419,27 @@ describe("the points of faces, and who left", () => {
     unsubscribe();
   });
 
+  test("points that never come are given up on: onLeft has the picture, with no points", async () => {
+    mocks.pointsOfPicture.mockReturnValue(new Promise(() => {}));
+    const { lefts, unsubscribe } = subscription(generateAutomergeUrl());
+    await settle();
+    await engine.join(generateAutomergeUrl());
+    vi.spyOn(engine.call, "spots").mockReturnValue({ [engine.call.personKey("me")]: { x: 1, y: 2, size: 3 } });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      engine.hangUp();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(lefts).toEqual([]);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(lefts).toHaveLength(1);
+      expect(lefts[0].points).toBeNull();
+      expect(lefts[0].picture).toBeInstanceOf(Blob);
+    } finally {
+      vi.useRealTimers();
+    }
+    unsubscribe();
+  });
+
   test("no frame, no picture or points", async () => {
     mocks.frameNow.mockReturnValue(null);
     const { lefts, unsubscribe } = subscription(generateAutomergeUrl());

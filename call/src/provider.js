@@ -128,6 +128,19 @@ function holdFacePoints(selector) {
   };
 }
 
+// how long a still's points are waited for: past it, it's kept with none
+// (the face model never loaded, say), rather than never kept at all
+const POINTS_WAIT = 2500;
+
+/** `pointsOfPicture(frame)`, or null if it's not there in POINTS_WAIT */
+function pointsInTime(frame) {
+  let timer;
+  return Promise.race([
+    pointsOfPicture(frame),
+    new Promise((resolve) => (timer = setTimeout(() => resolve(null), POINTS_WAIT))),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /** the still of a leaver: its picture as a png, and where its face is, then onLeft */
 async function keepStill(selector, left, frame) {
   let picture = null;
@@ -135,7 +148,7 @@ async function keepStill(selector, left, frame) {
   try {
     if (frame) {
       picture = await new Promise((resolve) => frame.toBlob(resolve, "image/png"));
-      points = await pointsOfPicture(frame);
+      points = await pointsInTime(frame);
     }
   } catch (error) {
     console.warn("[call] a leaver's still couldn't be read", error);
