@@ -108,6 +108,43 @@ export const sized = (spot: Spot, dx: number, dy: number): Spot => ({
   size: clampSize(spot.size + Math.max(dx, dy)),
 });
 
+// How far a key moves or sizes a face, on screen: a little, or with shift a lot.
+export const KEY_STEP_PX = 8;
+export const KEY_JUMP_PX = 48;
+
+/**
+ * What a key does to a focused face: a spot moved (arrows) or sized (+ and −),
+ * "off" (Delete or Backspace: take it off the canvas), or null (not ours).
+ */
+export function keyed(
+  spot: Spot,
+  key: string,
+  { shift = false, zoom = 1 }: { shift?: boolean; zoom?: number } = {},
+): Spot | "off" | null {
+  const step = (shift ? KEY_JUMP_PX : KEY_STEP_PX) / zoom;
+  switch (key) {
+    case "ArrowLeft":
+      return moved(spot, -step, 0);
+    case "ArrowRight":
+      return moved(spot, step, 0);
+    case "ArrowUp":
+      return moved(spot, 0, -step);
+    case "ArrowDown":
+      return moved(spot, 0, step);
+    case "+":
+    case "=":
+      return sized(spot, step, step);
+    case "-":
+    case "_":
+      return sized(spot, -step, -step);
+    case "Delete":
+    case "Backspace":
+      return "off";
+    default:
+      return null;
+  }
+}
+
 /** Where a spot is on screen, given the camera and its zoom. */
 export function onScreen(
   spot: Spot,

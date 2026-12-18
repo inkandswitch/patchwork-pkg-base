@@ -31,6 +31,7 @@ import {
 import {
   NO_FACES,
   clear,
+  keyed,
   moved,
   onScreen,
   ringing,
@@ -286,6 +287,22 @@ function CallFaces({
             data-me={person.me ? "" : undefined}
             data-dragging={dragging.current.has(person.key) ? "" : undefined}
             tabIndex={0}
+            role="group"
+            aria-label={`${person.me ? "Your" : `${person.name || "Someone"}'s`} face. Arrow keys move it, plus and minus size it, Delete takes it off the canvas.`}
+            onKeyDown={(event) => {
+              const next = keyed(spot, event.key, {
+                shift: event.shiftKey,
+                zoom: editor.getZoomLevel(),
+              });
+              if (!next) return;
+              // (ours, not the canvas's: arrows would nudge its shapes, and
+              // Delete delete them)
+              event.preventDefault();
+              event.stopPropagation();
+              if (next === "off") return send({ [person.key]: null });
+              setPending((now) => ({ ...now, [person.key]: next }));
+              send({ [person.key]: next });
+            }}
             style={{
               left: at.left,
               top: at.top,
