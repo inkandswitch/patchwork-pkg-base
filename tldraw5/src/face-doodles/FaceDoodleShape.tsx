@@ -14,6 +14,7 @@ import {
   type TLDefaultColorStyle,
   type TLDefaultSizeStyle,
   type TLShape,
+  type TLShapeId,
 } from "@tldraw/tldraw";
 import { DOODLE_VERSION, FACE_POINTS, isAnchor, placeAnchor, type Pt } from "./anchor.ts";
 import { livePoints, liveSpots } from "./live.ts";
@@ -88,6 +89,22 @@ export function shapeVisibility(shape: TLShape, editor: Editor): "hidden" | "inh
   if (shape.type !== FACE_DOODLE_SHAPE_TYPE) return "inherit";
   const points = doodlePoints(shape as FaceDoodleShape, editor);
   return points && points.length ? "inherit" : "hidden";
+}
+
+/**
+ * Keeps face doodles with no points out of the selection: hidden, they can't
+ * be clicked or brushed, but select all takes every shape, and Delete after
+ * it would delete doodles no one can see. Returns what stops it.
+ */
+export function keepPointlessUnselected(editor: Editor): () => void {
+  return editor.sideEffects.registerBeforeChangeHandler("instance_page_state", (_prev, next) => {
+    const pointless = (id: TLShapeId) => {
+      const shape = editor.getShape(id);
+      return !!shape && shape.type === FACE_DOODLE_SHAPE_TYPE && shapeVisibility(shape, editor) === "hidden";
+    };
+    if (!next.selectedShapeIds.some(pointless)) return next;
+    return { ...next, selectedShapeIds: next.selectedShapeIds.filter((id) => !pointless(id)) };
+  });
 }
 
 function pinned(shape: FaceDoodleShape) {
