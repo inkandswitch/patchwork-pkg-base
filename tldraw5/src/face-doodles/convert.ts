@@ -1,0 +1,111 @@
+// A pen stroke that starts on a face becomes a doodle of that face: once the
+// stroke is finished, the draw shape is swapped for a face-doodle whose points
+// are kept against the face (see anchor.ts). A live face's doodle goes on the
+// page and follows the face; a still's goes in the still. The swap happens in
+// the same change as the stroke's end, so one undo takes it all away.
+import type { Editor, TLParentId, TLShapeId } from "@tldraw/tldraw";
+import type { Person, Spot } from "../call-faces.ts";
+import { anchorOf, DOODLE_VERSION, type Pt } from "./anchor.ts";
+import { livePoints, liveSpots } from "./live.ts";
+import { FACE_DOODLE_SHAPE_TYPE, type FaceDoodleShape } from "./FaceDoodleShape.tsx";
+import { CALL_STILL_SHAPE_TYPE, type CallStillShape } from "./CallStillShape.tsx";
+
+export type StillSpot = { id: TLShapeId; x: number; y: number; size: number };
+export type Face = { kind: "live"; session: string } | { kind: "still"; id: TLShapeId };
+
+const inside = (p: Pt, spot: { x: number; y: number; size: number }) =>
+  Math.hypot(p.x - (spot.x + spot.size / 2), p.y - (spot.y + spot.size / 2)) <= spot.size / 2;
+
+/** The face whose circle `p` is in: stills first, topmost first, then live faces. */
+export function faceUnder(p: Pt, live: Record<string, Spot>, stills: StillSpot[]): Face | null {
+  for (const still of stills) {
+    if (inside(p, still)) return { kind: "still", id: still.id };
+  }
+  for (const [session, spot] of Object.entries(live)) {
+    if (inside(p, spot)) return { kind: "live", session };
+  }
+  return null;
+}
+
+// The stills on this page in page space, topmost first
+function stillSpots(editor: Editor): StillSpot[] {
+  return editor
+    .getCurrentPageShapesSorted()
+    .filter((shape): shape is CallStillShape => editor.isShapeOfType(shape, CALL_STILL_SHAPE_TYPE))
+    .reverse()
+    .map((shape) => {
+      const { size } = shape.props;
+      const centre = editor.getShapePageTransform(shape).applyToPoint({ x: size / 2, y: size / 2 });
+      return { id: shape.id, x: centre.x - size / 2, y: centre.y - size / 2, size };
+    });
+}
+
+/**
+ * The sessions whose points we want: everyone's while the pen's out, so a
+ * stroke can start on any face; otherwise only the faces that live doodles
+ * are drawn on.
+ */
+export function wantedSessions(doodles: FaceDoodleShape[], toolId: string, people: Person[]): string[] {
+  const sessions =
+    toolId === "draw"
+      ? people.map((person) => person.session)
+      : doodles.map((doodle) => doodle.props.face);
+  return [...new Set(sessions.filter((session): session is string => !!session))].sort();
+}
+
+/** Turns pen strokes that start on a face into its doodles. Returns what stops it. */
+export function registerDoodling(editor: Editor): () => void {
+  return editor.sideEffects.registerAfterChangeHandler("shape", (prev, next, source) => {
+    // (someone else's stroke is theirs to turn)
+    if (source !== "user") return;
+    if (!editor.isShapeOfType(prev, "draw") || !editor.isShapeOfType(next, "draw")) return;
+    if (prev.props.isComplete || !next.props.isComplete) return;
+    // Still pointing: tldraw is splitting a long stroke and carries on with
+    // this shape, so it has to stay
+    if (editor.inputs.getIsPointing()) return;
+
+    const transform = editor.getShapePageTransform(next);
+    const page = transform.applyToPoints(editor.getShapeGeometry(next).vertices);
+    if (page.length === 0) return;
+    const face = faceUnder(page[0], liveSpots.get(), stillSpots(editor));
+    if (!face) return;
+
+    let points: Pt[] | null | undefined;
+    let toSquare: (p: Pt) => Pt;
+    let parentId: TLParentId;
+    if (face.kind === "live") {
+      points = livePoints.get()[face.session];
+      const spot = liveSpots.get()[face.session];
+      toSquare = (p) => ({ x: (p.x - spot.x) / spot.size, y: (p.y - spot.y) / spot.size });
+      parentId = editor.getCurrentPageId();
+    } else {
+      const still = editor.getShape<CallStillShape>(face.id)!;
+      points = still.props.points?.map(([x, y]) => ({ x, y }));
+      const { size } = still.props;
+      const toStill = editor.getShapePageTransform(still).clone().invert();
+      toSquare = (p) => {
+        const q = toStill.applyToPoint(p);
+        return { x: q.x / size, y: q.y / size };
+      };
+      parentId = still.id;
+    }
+    // (the face is lost just now: it stays an ordinary stroke)
+    if (!points) return;
+    const facePoints = points;
+
+    editor.deleteShapes([next.id]);
+    editor.createShape<FaceDoodleShape>({
+      type: FACE_DOODLE_SHAPE_TYPE,
+      parentId,
+      x: 0,
+      y: 0,
+      props: {
+        version: DOODLE_VERSION,
+        face: face.kind === "live" ? face.session : "",
+        anchors: page.map((p) => anchorOf(toSquare(p), facePoints)),
+        color: next.props.color,
+        size: next.props.size,
+      },
+    });
+  });
+}
