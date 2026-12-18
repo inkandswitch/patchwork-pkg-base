@@ -237,3 +237,75 @@ describe("agreeing over the room's channel", () => {
     expect(engine.call.layoutUrl()).toBe(null);
   });
 });
+
+describe("who's who", () => {
+  // connections that go nowhere: enough for someone to be in the call
+  class NoConnection {
+    connectionState = "new";
+    signalingState = "stable";
+    localDescription = null;
+    remoteDescription = null;
+    addTransceiver() {
+      const sender = { track: null, replaceTrack: async () => {}, setParameters: async () => {}, getParameters: () => ({ encodings: [{}] }) };
+      return { sender, receiver: { track: null }, mid: null, direction: "sendrecv", setCodecPreferences() {} };
+    }
+    createDataChannel() {
+      return { readyState: "connecting", send() {}, close() {}, addEventListener() {} };
+    }
+    getTransceivers() {
+      return [];
+    }
+    async setLocalDescription() {}
+    async setRemoteDescription() {}
+    async addIceCandidate() {}
+    close() {}
+  }
+  let had;
+  beforeEach(() => {
+    had = globalThis.RTCPeerConnection;
+    globalThis.RTCPeerConnection = NoConnection;
+  });
+  afterEach(() => {
+    engine.hangUp();
+    globalThis.RTCPeerConnection = had;
+  });
+  // someone in the call, heard over the room (they sort before us, so we offer)
+  const they = (from, who) => handles.get(roomUrl).emit({ [KEY]: "here", from, who: { name: "bo", ...who } });
+
+  test("someone in it from two tabs is one face", async () => {
+    await engine.join(roomUrl);
+    const contact = generateAutomergeUrl();
+    they("0000-one", { contact });
+    they("0000-two", { contact });
+    await settle();
+    const people = engine.call.people().filter((person) => !person.me);
+    expect(people.map((person) => person.key)).toEqual([contact]);
+    expect(people[0].id).toBe("0000-one");
+  });
+
+  test("placed before their contact was heard, the face is still theirs, and moves over when it's placed again", async () => {
+    await engine.join(roomUrl);
+    const canvas = generateAutomergeUrl();
+    they("0000-them", {});
+    await settle();
+    expect(engine.call.personKey("0000-them")).toBe("0000-them");
+    place(canvas, { "0000-them": { x: 1, y: 2, size: 80 } });
+    await settle();
+
+    const contact = generateAutomergeUrl();
+    they("0000-them", { contact });
+    await settle();
+    expect(engine.call.personKey("0000-them")).toBe(contact);
+    expect(engine.call.spots(canvas)).toEqual({ [contact]: { x: 1, y: 2, size: 80 } });
+    const off = subscribe(deep, { type: "patchwork:call-faces", url: canvas }, () => {});
+    await settle();
+    expect(engine.call.onCanvas("0000-them")).toBe(true);
+
+    place(canvas, { [contact]: { x: 5, y: 5, size: 80 } });
+    await settle();
+    const all = engine.call.layoutUrl() && layouts.get(engine.call.layoutUrl()).doc().spots;
+    expect(Object.keys(all).filter((key) => key.startsWith(canvas))).toEqual([`${canvas}|${contact}`]);
+    expect(engine.call.spots(canvas)).toEqual({ [contact]: { x: 5, y: 5, size: 80 } });
+    off();
+  });
+});
