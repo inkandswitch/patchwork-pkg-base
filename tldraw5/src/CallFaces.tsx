@@ -96,6 +96,16 @@ function CallFaces({
   // follows the pointer rather than the round trip.
   const [pending, setPending] = useState<Record<string, Spot>>({});
   const dragging = useRef(new Set<string>());
+  // How to stop each drag that's going: the canvas going away (or turning to
+  // another doc) mid-drag stops them, so no listener's left on the window and
+  // nothing's placed from a canvas that's gone.
+  const drags = useRef(new Set<() => void>());
+  useEffect(() => {
+    const now = drags.current;
+    return () => {
+      for (const stop of [...now]) stop();
+    };
+  }, [docUrl, element]);
   useEffect(() => {
     // The call has caught up: the answer is what we asked for.
     setPending((now) => {
@@ -221,13 +231,17 @@ function CallFaces({
         send({ [key]: latest });
       });
     };
-    const onUp = () => {
+    const stop = () => {
       removeEventListener("pointermove", onMove);
       removeEventListener("pointerup", onUp);
       removeEventListener("pointercancel", onUp);
       cancelAnimationFrame(frame);
-      if (latest !== start) send({ [key]: latest });
       dragging.current.delete(key);
+      drags.current.delete(stop);
+    };
+    const onUp = () => {
+      stop();
+      if (latest !== start) send({ [key]: latest });
       // (if the call never answers, don't keep it here for ever)
       setTimeout(
         () =>
@@ -239,6 +253,7 @@ function CallFaces({
         1500,
       );
     };
+    drags.current.add(stop);
     addEventListener("pointermove", onMove);
     addEventListener("pointerup", onUp);
     addEventListener("pointercancel", onUp);

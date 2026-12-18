@@ -1020,7 +1020,16 @@ export async function placeFaces(url, spots) {
   const id = roomUrl(url);
   const layout = placing.layout();
   if (!id || !layout || !isObject(spots)) return;
-  await layout.set(Object.fromEntries(Object.entries(spots).map(([person, spot]) => [spotKey(id, person), spot])));
+  // (a face placed before someone's contact was known is under their call
+  // id: placed again under the contact, that one goes)
+  const aliases = new Map(call.people().map((person) => [person.key, call.callKey(person.id)]));
+  const writes = {};
+  for (const [person, spot] of Object.entries(spots)) {
+    const alias = aliases.get(person);
+    if (alias && alias !== person) writes[spotKey(id, alias)] = null;
+    writes[spotKey(id, person)] = spot;
+  }
+  await layout.set(writes);
 }
 
 // ── reading it ──────────────────────────────────────────────────────────
@@ -1134,11 +1143,20 @@ export const call = {
    * the call. `id` is theirs, or "me"
    */
   personKey: (id) => (id === "me" ? (call.me()?.contact || state.call?.id || "") : state.peers[id]?.contact || id),
-  /** everyone in the call, you first: [{key, id, name, colour, me}] */
+  /**
+   * what someone was placed by before their contact was known: their id in
+   * the call. a spot under it is still theirs (spots, onCanvas) till they're
+   * placed again (placeFaces)
+   */
+  callKey: (id) => (id === "me" ? state.call?.id || "" : id),
+  /**
+   * everyone in the call, you first: [{key, id, name, colour, me}], one each:
+   * someone in it from two tabs is the first of them (you, if one's yours)
+   */
   people() {
     if (!state.call) return [];
     const me = call.me();
-    return [
+    const all = [
       { key: call.personKey("me"), id: "me", name: me?.name ?? "", colour: me?.colour ?? "", me: true },
       ...call.peers().map((peer) => ({
         key: call.personKey(peer.id),
@@ -1148,6 +1166,8 @@ export const call = {
         me: false,
       })),
     ];
+    const seen = new Set();
+    return all.filter((person) => !seen.has(person.key) && seen.add(person.key));
   },
   /** where faces are placed in the doc `url` names: {[person key]: {x, y, size}} */
   spots(url) {
@@ -1155,14 +1175,22 @@ export const call = {
     const all = placing.layout()?.spots() ?? {};
     const prefix = spotKey(id, "");
     const here = {};
-    if (id) for (const [key, spot] of Object.entries(all)) if (key.startsWith(prefix)) here[key.slice(prefix.length)] = spot;
+    if (!id) return here;
+    for (const [key, spot] of Object.entries(all)) if (key.startsWith(prefix)) here[key.slice(prefix.length)] = spot;
+    // placed by their call id, then their contact was heard: theirs still
+    for (const person of call.people()) {
+      const alias = call.callKey(person.id);
+      if (alias === person.key || !(alias in here)) continue;
+      here[person.key] ??= here[alias];
+      delete here[alias];
+    }
     return here;
   },
   /** whether someone's face is on a doc being shown (holdFaces), so it needn't float */
   onCanvas(id) {
-    const key = call.personKey(id);
+    const keys = [call.personKey(id), call.callKey(id)];
     const all = placing.layout()?.spots() ?? {};
-    return Object.keys(placing.shown()).some((room) => spotKey(room, key) in all);
+    return Object.keys(placing.shown()).some((room) => keys.some((key) => spotKey(room, key) in all));
   },
   /** the url of the layout the call's faces are in, or null */
   layoutUrl: () => placing.layout()?.url() ?? null,
