@@ -3,7 +3,7 @@ import { Editor, createShapeId, createTLStore, defaultShapeUtils, type TLShapeId
 import { CANONICAL } from "./canonical.test-fixture";
 import { anchorOf, DOODLE_VERSION, type Anchor, type Pt } from "./anchor";
 import { livePoints, liveSpots, setLive } from "./live";
-import { FaceDoodleShapeUtil } from "./FaceDoodleShape";
+import { FaceDoodleShapeUtil, doodlePoints, type FaceDoodleShape } from "./FaceDoodleShape";
 import { CallStillShapeUtil } from "./CallStillShape";
 
 const M = CANONICAL;
@@ -104,6 +104,39 @@ describe("face-doodle", () => {
 
     editor.updateShape({ id: parent, type: "call-still", props: { size: 200 } });
     expect(editor.getShapePageBounds(id)!.width).toBeCloseTo(before.width * 2, 6);
+  });
+});
+
+describe("a doodle from somewhere else", () => {
+  const points = (id: TLShapeId) => doodlePoints(editor.getShape(id) as FaceDoodleShape, editor);
+  beforeEach(() => setLive({ s: M }, { s: { x: 0, y: 0, size: 100 } }));
+
+  test("a version this doesn't know draws nothing", () => {
+    const id = doodle({ face: "s", version: 2 });
+    expect(points(id)).toBeNull();
+    expect(editor.getShapeGeometry(id).bounds.width).toBe(0);
+  });
+
+  test("a triangle the mesh doesn't have draws nothing, and doesn't throw", () => {
+    const id = doodle({ face: "s", anchors: [...anchors(), [99999, 0.3, 0.3]] });
+    expect(points(id)).toBeNull();
+    expect(() => editor.getShapeGeometry(id)).not.toThrow();
+  });
+
+  // (NaN and Infinity the store won't take: T.number turns them away)
+  test("an anchor that isn't one draws nothing", () => {
+    for (const bad of [[0.5, 0.3, 0.3], [-2, 0, 0], [3, 0.2]]) {
+      const id = doodle({ face: "s", anchors: [anchors()[0], bad] });
+      expect(points(id)).toBeNull();
+    }
+  });
+
+  test("a still's points that aren't a whole face draw nothing", () => {
+    const parent = still();
+    editor.updateShape({ id: parent, type: "call-still", props: { points: [[0.5, 0.5]] } });
+    const id = doodle({ face: "" }, parent);
+    expect(points(id)).toBeNull();
+    expect(() => editor.getShapeGeometry(id)).not.toThrow();
   });
 });
 

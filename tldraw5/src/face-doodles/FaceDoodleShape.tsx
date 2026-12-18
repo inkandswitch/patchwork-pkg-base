@@ -15,7 +15,7 @@ import {
   type TLDefaultSizeStyle,
   type TLShape,
 } from "@tldraw/tldraw";
-import { placeAnchor, type Anchor, type Pt } from "./anchor.ts";
+import { DOODLE_VERSION, FACE_POINTS, isAnchor, placeAnchor, type Pt } from "./anchor.ts";
 import { livePoints, liveSpots } from "./live.ts";
 import { CALL_STILL_SHAPE_TYPE } from "./CallStillShape.tsx";
 
@@ -45,16 +45,21 @@ export type FaceDoodleShape = TLShape<typeof FACE_DOODLE_SHAPE_TYPE>;
 // tldraw's own stroke widths per size, which it doesn't export
 const STROKE_SIZES: Record<TLDefaultSizeStyle, number> = { s: 1, m: 1.75, l: 2.5, xl: 5 };
 
-function place(anchors: number[][], points: Pt[], x: number, y: number, size: number): Pt[] {
+// (null if a peer's sent a face too short to place on)
+function place(anchors: number[][], points: Pt[], x: number, y: number, size: number): Pt[] | null {
+  if (points.length < FACE_POINTS) return null;
   return anchors.map((anchor) => {
-    const p = placeAnchor(anchor as Anchor, points);
+    const p = placeAnchor(anchor as [number, number, number], points);
     return { x: x + p.x * size, y: y + p.y * size };
   });
 }
 
-// Where the doodle is drawn, in its parent's space, or null with no points
+// Where the doodle is drawn, in its parent's space, or null with no points.
+// A doodle of a version this doesn't know, or with an anchor it can't place
+// (a peer's, from somewhere newer or broken), draws nothing
 export function doodlePoints(shape: FaceDoodleShape, editor: Editor): Pt[] | null {
-  const { face, anchors } = shape.props;
+  const { face, anchors, version } = shape.props;
+  if (version !== DOODLE_VERSION || !anchors.every(isAnchor)) return null;
   if (face) {
     const points = livePoints.get()[face];
     const spot = liveSpots.get()[face];
