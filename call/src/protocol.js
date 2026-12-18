@@ -48,6 +48,18 @@
 //                                    there stops floating while it's held
 //                                    → {here, people: [{key, id, name, colour,
 //                                    me}], spots: {[key]: {x, y, size}}}
+//   patchwork:call-face-points {url, wanted, onPoints, onLeft}
+//                                    (a function in the selector, like
+//                                    call-media) onPoints({[session]: [{x, y, z}]
+//                                    | null}): the face points of the sessions
+//                                    in `wanted`, as they change (a face never
+//                                    found is missing). onLeft({key, session,
+//                                    contact, name, colour, avatar, spot,
+//                                    picture, points, leftAt}): someone with a
+//                                    spot on the canvas `url` left, and this
+//                                    screen's the one to keep their still
+//                                    (exactly one is). picture: the last frame
+//                                    as a png Blob, or null. → {tracking}
 //   patchwork:call (an event)        {action: "place-faces", url, spots: {[key]:
 //                                    {x, y, size} | null}}: place faces (null
 //                                    takes one off)
@@ -61,6 +73,7 @@ export {
   CALL_CONTROLS,
   CALL_EVENT,
   CALL_FACES,
+  CALL_FACE_POINTS,
   CALL_MEDIA,
   CALL_MIC,
   CALL_NOW,

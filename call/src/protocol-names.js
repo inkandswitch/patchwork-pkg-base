@@ -9,3 +9,4 @@ export const CALL_CONTROLS = "patchwork:call-controls";
 export const CALL_MEDIA = "patchwork:call-media";
 export const CALL_MIC = "patchwork:call-mic";
 export const CALL_FACES = "patchwork:call-faces";
+export const CALL_FACE_POINTS = "patchwork:call-face-points";

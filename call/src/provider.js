@@ -13,6 +13,7 @@ import {
   holdAnswering,
   holdFaces,
   holdVideoSpot,
+  onLeaving,
   onMic,
   placeFaces,
   setCamera,
@@ -28,11 +29,15 @@ import {
   toggleSharp,
 } from "./engine/call.js";
 import { roomUrl } from "./engine/room.js";
+import { keeperOf } from "./engine/keeper.js";
+import { pointsOfPicture, track } from "./engine/points.js";
+import { frameNow, lastFrame } from "./engine/shown.js";
 import {
   CALL,
   CALL_CONTROLS,
   CALL_EVENT,
   CALL_FACES,
+  CALL_FACE_POINTS,
   CALL_MEDIA,
   CALL_MIC,
   CALL_NOW,
@@ -46,6 +51,88 @@ import { stageArea } from "./ui/area.js";
 import { holdPip } from "./ui/pip.js";
 import { chimes } from "./engine/chimes.js";
 import "./ui/styles.css";
+
+/** a person's details, from what's known of the call (gone from it right after they leave) */
+function personDetails(session, key) {
+  const person = call.people().find((p) => p.session === session && p.key === key);
+  const peer = call.peers().find((p) => p.id === session);
+  const me = session === call.get()?.id ? call.me() : null;
+  return {
+    contact: person?.contact ?? me?.contact ?? peer?.contact ?? null,
+    name: person?.name ?? me?.name ?? peer?.name ?? "",
+    colour: person?.colour ?? me?.colour ?? peer?.colour ?? "",
+    avatar: me?.avatar ?? peer?.avatar ?? null,
+  };
+}
+
+/**
+ * the points of the faces `selector.wanted` asks for go to `onPoints`; and
+ * `onLeft` hears of someone with a spot on `selector.url` leaving, if this
+ * screen's the one to keep their still. returns what lets go
+ */
+function holdFacePoints(selector) {
+  const canvas = roomUrl(selector.url);
+  const stopTracking = track(
+    () => selector.wanted ?? [],
+    (points) => {
+      try {
+        selector.onPoints(points);
+      } catch (error) {
+        console.warn("[call] call-face-points' onPoints threw", error);
+      }
+    },
+  );
+  const stopLeaving = onLeaving((leaver) => {
+    // (all of it now: they're gone from the call right after)
+    const self = call.get()?.id;
+    const remaining = [
+      ...call.peers().map((peer) => ({
+        session: peer.id,
+        key: call.personKey(peer.id),
+        faces: peer.faces ?? [],
+      })),
+      // (holding this is proof this screen shows the canvas)
+      { session: self, key: call.personKey("me"), faces: [canvas] },
+    ];
+    const keeper = keeperOf({
+      leaver,
+      how: leaver.how,
+      url: canvas,
+      me: { session: self },
+      remaining,
+    });
+    if (keeper !== "me") return;
+    const spot = call.spots(selector.url)[leaver.key];
+    if (!spot) return;
+    const details = personDetails(leaver.session, leaver.key);
+    const leftAt = Date.now();
+    const frame = leaver.how === "hang-up" && leaver.session === self ? frameNow(leaver.session) : lastFrame(leaver.session);
+    keepStill(selector, { key: leaver.key, session: leaver.session, ...details, spot, leftAt }, frame);
+  });
+  return () => {
+    stopTracking();
+    stopLeaving();
+  };
+}
+
+/** the still of a leaver: its picture as a png, and where its face is, then onLeft */
+async function keepStill(selector, left, frame) {
+  let picture = null;
+  let points = null;
+  try {
+    if (frame) {
+      picture = await new Promise((resolve) => frame.toBlob(resolve, "image/png"));
+      points = await pointsOfPicture(frame);
+    }
+  } catch (error) {
+    console.warn("[call] a leaver's still couldn't be read", error);
+  }
+  try {
+    selector.onLeft({ ...left, picture, points });
+  } catch (error) {
+    console.warn("[call] call-face-points' onLeft threw", error);
+  }
+}
 
 /** answer `event` with `read()` now and whenever it changes, till it's unsubscribed */
 function answer(event, read, hold) {
@@ -156,6 +243,15 @@ export function CallProvider(element) {
               });
               return dispose;
             }),
+        );
+      }
+      case CALL_FACE_POINTS: {
+        const { onPoints, onLeft } = selector;
+        if (typeof onPoints !== "function" || typeof onLeft !== "function") return;
+        return answer(
+          event,
+          () => ({ tracking: true }),
+          () => holdFacePoints(selector),
         );
       }
       case CALL_MIC:
