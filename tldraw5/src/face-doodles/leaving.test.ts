@@ -5,7 +5,7 @@ import { anchorOf, DOODLE_VERSION } from "./anchor";
 import { setLive } from "./live";
 import { FaceDoodleShapeUtil, type FaceDoodleShape } from "./FaceDoodleShape";
 import { CallStillShapeUtil, type CallStillShape } from "./CallStillShape";
-import { buriedUnder, keepFace, orphans, reclaim, reclaimable, type Left } from "./leaving";
+import { buriedUnder, keepFace, mine, orphans, reclaim, reclaimable, type Left } from "./leaving";
 import type { Person } from "../call-faces";
 
 const M = CANONICAL;
@@ -252,6 +252,27 @@ describe("reclaimable", () => {
     const stills = [still("", 1000)];
     expect(reclaimable(stills, "", 2000)).toBeNull();
     expect(reclaimable(stills, null, 2000)).toBeNull();
+  });
+});
+
+describe("mine", () => {
+  // (a still of a leaving of your session now: someone kept you while you
+  // were away, but you never left the call)
+  const still = (leave: string, leftAt: number) =>
+    ({ id: stillId(leave), props: { contact: "automerge:ada", leave, leftAt } }) as CallStillShape;
+
+  test("the still of my session now, however old", () => {
+    const old = still("now", 0);
+    expect(mine([still("before", 0), old], "now")).toBe(old);
+  });
+
+  test("a still of an earlier session of mine isn't", () => {
+    expect(mine([still("before", Date.now())], "now")).toBeNull();
+  });
+
+  test("no session, none", () => {
+    expect(mine([still("", 0)], "")).toBeNull();
+    expect(mine([still("now", 0)], undefined)).toBeNull();
   });
 });
 
